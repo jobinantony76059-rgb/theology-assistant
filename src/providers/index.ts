@@ -16,6 +16,9 @@ export interface AskOptions {
   messages: ChatMessage[];
   /** Shorter request (fewer passages and turns) for small local models. */
   compactMessages: ChatMessage[];
+  /** Very short instruction and request for the offline brain (keeps it fast on phones). */
+  offlineSystem: string;
+  offlineMessages: ChatMessage[];
   signal: AbortSignal;
   onToken: (text: string) => void;
   onStatus: (text: string) => void;
@@ -40,7 +43,8 @@ interface Step {
 function chain(): Step[] {
   const s = loadSettings();
   const steps: Step[] = [];
-  if (navigator.onLine) {
+  // In "Offline" mode the internet is never used for answers.
+  if (navigator.onLine && s.mode !== 'offline') {
     for (const id of s.order) {
       const { key, model } = s.providers[id];
       if (!key.trim()) continue;
@@ -82,7 +86,7 @@ function chain(): Step[] {
       mode: 'offline',
       run: async (o, signal, onToken) => {
         const { streamOffline } = await import('../offline/engine');
-        await streamOffline({ system: o.system, messages: o.compactMessages, signal, onToken }, key, o.onStatus);
+        await streamOffline({ system: o.offlineSystem, messages: o.offlineMessages, signal, onToken }, key, o.onStatus);
         return [];
       },
     });
@@ -97,7 +101,8 @@ function chain(): Step[] {
  */
 export async function ask(opts: AskOptions): Promise<AskResult> {
   const steps = chain();
-  if (steps.length === 0) throw new Error(navigator.onLine ? 'NO_KEY' : 'OFFLINE_NO_BRAIN');
+  if (steps.length === 0)
+    throw new Error(navigator.onLine && loadSettings().mode !== 'offline' ? 'NO_KEY' : 'OFFLINE_NO_BRAIN');
 
   const problems: string[] = [];
   for (const step of steps) {

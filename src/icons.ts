@@ -20,6 +20,7 @@ export const icons = {
   lock: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 16),
   sparkle: svg('<path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z"/>', 16),
   chevron: svg('<path d="m9 18 6-6-6-6"/>', 14),
+  swap: svg('<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>', 12),
   plus: svg('<path d="M12 5v14"/><path d="M5 12h14"/>'),
   close: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
   cross: svg('<path d="M12 3v18"/><path d="M6 8h12"/>'),

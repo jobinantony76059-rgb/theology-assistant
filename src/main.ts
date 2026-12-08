@@ -1,9 +1,9 @@
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, HISTORY_TURNS, currentFacts } from './config';
+import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, OFFLINE_SYSTEM, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
-import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings } from './settings';
+import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
 import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './library/library';
 import { renderSettings } from './settings-view';
@@ -198,15 +198,31 @@ function metaNode(m: StoredMessage): HTMLElement {
     row.prepend(copy);
   }
   meta.appendChild(row);
+  if (m.followups?.length) {
+    const f = document.createElement('div');
+    f.className = 'followups';
+    f.innerHTML =
+      `<span class="sources-label">${icons.sparkle} Go deeper</span>` +
+      m.followups
+        .map((q, i) => `<button class="followup" style="--i:${i}"><span>${escapeHtml(q)}</span>${icons.arrowUp}</button>`)
+        .join('');
+    f.querySelectorAll<HTMLButtonElement>('.followup').forEach((b) =>
+      b.addEventListener('click', () => send(b.querySelector('span')?.textContent || '')),
+    );
+    meta.appendChild(f);
+  }
   return meta;
 }
 
-const SUGGESTIONS = [
-  'Explain the Trinity in simple words.',
-  'What are Aquinas’s five ways?',
-  'Summarize the main teachings of Vatican II.',
-  'How do Catholics and Orthodox differ on the filioque?',
+/** Example questions on the start screen, by topic. */
+const TOPICS: { name: string; qs: string[] }[] = [
+  { name: 'Doctrine', qs: ['Explain the Trinity in simple words.', 'What is transubstantiation?', 'What is the difference between dogma and doctrine?'] },
+  { name: 'Scripture', qs: ['Explain the parable of the Prodigal Son (Luke 15).', 'What does John 1:1 mean by “the Word”?', 'How do Catholics read Genesis 1–3?'] },
+  { name: 'Church Fathers', qs: ['What does St Augustine teach about grace?', 'Who was St Ignatius of Antioch and what did he write?', 'What did the Fathers say about Peter as the rock?'] },
+  { name: 'Philosophy', qs: ['What are Aquinas’s five ways?', 'Explain act and potency in simple words.', 'What is natural law?'] },
+  { name: 'Liturgy & prayer', qs: ['Explain the parts of the Mass and their meaning.', 'What is lectio divina and how do I pray it?', 'What are the liturgical seasons?'] },
 ];
+let topic = 0;
 
 function renderMessages() {
   const el = messagesEl();
@@ -217,11 +233,37 @@ function renderMessages() {
     empty.innerHTML = `
       <img src="icon.svg" alt="" width="52" height="52" class="empty-logo" />
       <h2>What shall we study today?</h2>
+      <p class="empty-sub">Scripture, doctrine, the Fathers and philosophy, with sources from a built-in library.</p>
       ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
-      <div class="suggestions">${SUGGESTIONS.map((s, i) => `<button class="suggestion" style="--i:${i}"><span>${escapeHtml(s)}</span>${icons.arrowUp}</button>`).join('')}</div>`;
+      <div class="topic-tabs" role="tablist">${TOPICS.map(
+        (t, i) => `<button role="tab" class="topic-tab" aria-selected="${i === topic}" data-t="${i}" style="--i:${i}">${t.name}</button>`,
+      ).join('')}</div>
+      <div class="suggestions" id="suggestions"></div>
+      <div class="quick-tools">
+        <button class="quick-tool" data-view="homily">${icons.cross} Write a homily</button>
+        <button class="quick-tool" data-view="summary">${icons.list} Summarize</button>
+        <button class="quick-tool" data-view="files">${icons.file} My files</button>
+      </div>`;
     el.appendChild(empty);
-    el.querySelectorAll<HTMLButtonElement>('.suggestion').forEach((b) =>
-      b.addEventListener('click', () => send(b.querySelector('span')?.textContent || '')),
+    const fill = () => {
+      const box = el.querySelector<HTMLElement>('#suggestions')!;
+      box.innerHTML = TOPICS[topic].qs
+        .map((q, i) => `<button class="suggestion" style="--i:${i}"><span>${escapeHtml(q)}</span>${icons.arrowUp}</button>`)
+        .join('');
+      box.querySelectorAll<HTMLButtonElement>('.suggestion').forEach((b) =>
+        b.addEventListener('click', () => send(b.querySelector('span')?.textContent || '')),
+      );
+    };
+    fill();
+    el.querySelectorAll<HTMLButtonElement>('.topic-tab').forEach((b) =>
+      b.addEventListener('click', () => {
+        topic = Number(b.dataset.t);
+        el.querySelectorAll('.topic-tab').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+        fill();
+      }),
+    );
+    el.querySelectorAll<HTMLButtonElement>('.quick-tool').forEach((b) =>
+      b.addEventListener('click', () => openTools(b.dataset.view as any)),
     );
     el.querySelector('#go-settings')?.addEventListener('click', openSettings);
     return;
@@ -278,6 +320,36 @@ function setBusy(busy: boolean) {
   $('send').hidden = busy;
   $('stop').hidden = !busy;
   updateSendState();
+}
+
+function brief(t: string, max: number): string {
+  return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, '') + '…' : t;
+}
+
+/** Online answers end with "FOLLOWUPS: q1 | q2 | q3". Split that off so it can be shown as buttons. */
+function splitFollowups(content: string): { text: string; followups: string[] } {
+  const m = content.match(/\n?[ \t*_#]*follow-?ups?[*_]*\s*:/i);
+  if (!m || m.index === undefined) return { text: content, followups: [] };
+  const tail = content.slice(m.index + m[0].length);
+  const followups = tail
+    .split(/\s*\|\s*|\n+/)
+    .map((q) => q.replace(/^[\s\-*\d.)]+/, '').replace(/[*_]+/g, '').trim())
+    .filter((q) => q.length > 3)
+    .slice(0, 3);
+  return { text: content.slice(0, m.index).trimEnd(), followups };
+}
+
+/** Small chips showing which passages were found, shown above the answer while it is written. */
+function sourceStrip(refs: LibraryRef[]): HTMLElement {
+  const strip = document.createElement('div');
+  strip.className = 'src-strip';
+  strip.innerHTML = refs
+    .map(
+      (r, i) =>
+        `<span class="src-pill" style="--i:${i}"><span class="lnum">L${r.n}</span>${escapeHtml(r.author === 'My file' ? `${r.work} · ${r.section}` : `${r.author.replace(/\s*\(.*?\)/, '')} · ${r.section.split(':')[0]}`)}</span>`,
+    )
+    .join('');
+  return strip;
 }
 
 // ---------------- Sending a question ----------------
@@ -366,20 +438,45 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
     console.warn('Library search failed', e);
   }
 
+  // The offline brain gets a very short request (phones read long requests slowly):
+  // the previous exchange in brief, the question, and at most one short passage.
+  const offlineMessages: { role: 'user' | 'assistant'; content: string }[] = [];
+  const prevA = recent.at(-2);
+  const prevU = recent.at(-3);
+  if (prevU?.role === 'user' && prevA?.role === 'assistant') {
+    offlineMessages.push({ role: 'user', content: brief(prevU.display ?? prevU.content, 200) });
+    offlineMessages.push({ role: 'assistant', content: brief(prevA.content, 300) });
+  }
+  const top = answer.library?.[0];
+  offlineMessages.push({
+    role: 'user',
+    content:
+      brief(compactText, 2500) +
+      (top ? `\n\nA passage that may help (${top.author}, ${top.work}, ${top.section}):\n"${brief(top.text, 600)}"` : ''),
+  });
+
+  // Show the sources first while the answer is being written.
+  if (answer.library?.length) {
+    node.insertBefore(sourceStrip(answer.library), bubble);
+    status.textContent = `Found ${answer.library.length} passage${answer.library.length > 1 ? 's' : ''} in the library. Thinking…`;
+  }
+
   let pending = false;
   const paint = () => {
     pending = false;
     const nearBottom = messagesEl().scrollHeight - messagesEl().scrollTop - messagesEl().clientHeight < 120;
-    bubble.innerHTML = md(answer.content);
+    bubble.innerHTML = md(splitFollowups(answer.content).text);
     bubble.classList.add('streaming');
     if (nearBottom) messagesEl().scrollTop = messagesEl().scrollHeight;
   };
 
   try {
     const result = await ask({
-      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${currentFacts()}`,
+      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
       messages: history,
       compactMessages: compact,
+      offlineSystem: `${OFFLINE_SYSTEM} ${currentFacts()}`,
+      offlineMessages,
       signal: controller.signal,
       onToken: (t) => {
         answer.content += t;
@@ -419,6 +516,9 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
     setBusy(false);
   }
 
+  const split = splitFollowups(answer.content);
+  answer.content = split.text;
+  if (split.followups.length && !answer.error) answer.followups = split.followups;
   if (answer.library) {
     const used = new Set([...answer.content.matchAll(/\[L(\d{1,2})\]/g)].map((m) => Number(m[1])));
     answer.library.forEach((r) => (r.cited = used.has(r.n)));
@@ -433,18 +533,64 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 }
 
 // ---------------- Mode badge (Online / LM Studio / Offline) ----------------
-const MODE_TEXT: Record<Mode, string> = { online: 'Online', lmstudio: 'LM Studio', offline: 'Offline brain' };
+const MODE_TEXT: Record<Mode, string> = { online: 'Online', lmstudio: 'LM Studio', offline: 'Offline' };
 function setModeBadge(mode?: Mode) {
   const s = loadSettings();
   if (!mode) {
-    if (navigator.onLine && hasAnyKey(s)) mode = 'online';
+    if (navigator.onLine && hasAnyKey(s) && s.mode !== 'offline') mode = 'online';
     else if (s.lmstudio.enabled && !isAndroidApp()) mode = 'lmstudio';
     else if (s.offline.ready) mode = 'offline';
   }
   const b = $('mode-badge');
-  b.textContent = mode ? MODE_TEXT[mode] : navigator.onLine ? 'Not set up' : 'Offline';
+  b.querySelector('.mode-text')!.textContent = mode ? MODE_TEXT[mode] : navigator.onLine ? 'Not set up' : 'Offline';
   b.dataset.mode = mode ?? 'none';
+  b.dataset.pref = s.mode;
+  b.title =
+    s.mode === 'offline'
+      ? 'Offline mode: answers come only from this device. Tap to use online AI again.'
+      : 'Online first. Tap to answer only from this device (offline).';
 }
+
+/** Tap the badge: switch between "online first" and "offline only". */
+function toggleMode() {
+  const s = loadSettings();
+  const b = $('mode-badge');
+  if (s.mode !== 'offline') {
+    if (!s.offline.ready && !(s.lmstudio.enabled && !isAndroidApp())) {
+      toast('To use Offline mode, first download the offline brain in Settings.');
+      openSettings();
+      setTimeout(() => document.getElementById('local-brains')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      return;
+    }
+    s.mode = 'offline';
+    toast('Offline mode: answers come only from this device. Nothing is sent online.');
+  } else {
+    s.mode = 'auto';
+    toast(navigator.onLine ? 'Online mode: the best online AI answers first.' : "Online mode — but there's no internet now, so the offline brain will answer.");
+  }
+  saveSettings(s);
+  b.classList.remove('flip');
+  void b.offsetWidth;
+  b.classList.add('flip');
+  setModeBadge();
+}
+
+let toastTimer = 0;
+function toast(text: string) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.className = 'toast';
+    t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t!.classList.remove('show'), 3200);
+}
+$('mode-badge').addEventListener('click', toggleMode);
 window.addEventListener('online', () => setModeBadge());
 window.addEventListener('offline', () => setModeBadge());
 

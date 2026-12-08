@@ -14,6 +14,8 @@ export interface Settings {
   providers: Record<CloudId, ProviderSettings>;
   lmstudio: { enabled: boolean; url: string; model: string };
   offline: { model: OfflineModelKey; ready: OfflineModelKey | ''; gpu: boolean };
+  /** auto = online first, then local brains; offline = never use the internet for answers. */
+  mode: 'auto' | 'offline';
 }
 
 // Default models. They can change over time: use "Check key" in Settings to pick from the live list.
@@ -26,6 +28,7 @@ export const DEFAULTS: Settings = {
   },
   lmstudio: { enabled: false, url: 'http://localhost:1234/v1', model: '' },
   offline: { model: 'small', ready: '', gpu: false },
+  mode: 'auto',
 };
 
 const STORE = 'ta-settings';
@@ -46,6 +49,7 @@ export function loadSettings(): Settings {
     for (const id of CLOUD) Object.assign(merged.providers[id], s.providers?.[id] ?? {});
     Object.assign(merged.lmstudio, s.lmstudio ?? {});
     Object.assign(merged.offline, s.offline ?? {});
+    if (s.mode === 'offline') merged.mode = 'offline';
   } catch {
     /* use defaults */
   }

@@ -126,7 +126,9 @@ async function wireOffline(root: HTMLElement) {
           })
           .join('')}
       </div>
-      <p class="small muted">${free !== undefined ? `Free space for this app: about ${eng.formatBytes(free)}.` : ''}</p>
+      <p class="small muted">${free !== undefined ? `Free space for this app: about ${eng.formatBytes(free)}.` : ''}
+        ${self.crossOriginIsolated ? `Fast mode is on: the offline brain can use up to ${navigator.hardwareConcurrency || 'several'} processor cores.` : 'Fast mode is not available here (the offline brain uses one processor core, so it is slower).'}
+        ${eng.speedInfo()}</p>
       ${
         eng.hasGraphicsChip()
           ? `<label class="check-row"><input type="checkbox" id="off-gpu" ${st2.offline.gpu ? 'checked' : ''} />

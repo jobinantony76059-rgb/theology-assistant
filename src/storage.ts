@@ -23,6 +23,8 @@ export interface StoredMessage {
   /** Services that were skipped because their key no longer works. */
   warnings?: string[];
   error?: boolean;
+  /** Suggested next questions (shown as buttons under the answer). */
+  followups?: string[];
 }
 
 export interface Chat {

@@ -6,6 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 const base = process.env.BASE_PATH || './';
 
 export default defineConfig({
+  // Same 'isolation' headers the apps use, so the offline brain can use several cores when testing locally.
+  preview: { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
   base,
   plugins: [
     VitePWA({

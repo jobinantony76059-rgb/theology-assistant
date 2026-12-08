@@ -2,7 +2,7 @@
 // It uses the graphics chip (WebGPU) when the device has one, otherwise the processor (slower).
 // Nothing is sent anywhere: the model file is downloaded once from Hugging Face and saved on the device.
 import type { Wllama } from '@wllama/wllama';
-import { loadSettings, saveSettings, type OfflineModelKey } from '../settings';
+import { isAndroidApp, loadSettings, saveSettings, type OfflineModelKey } from '../settings';
 import type { StreamRequest } from '../providers/types';
 
 export interface OfflineModel {
@@ -107,7 +107,7 @@ async function ensureLoaded(key: OfflineModelKey, onStatus: (s: string) => void)
     try {
       const w = await getEngine();
       // n_gpu_layers 0 = use the processor only (reliable everywhere).
-      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: 4096, useCache: true, ...(tryGpu ? {} : { n_gpu_layers: 0 }) });
+      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, ...(tryGpu ? {} : { n_gpu_layers: 0 }) });
     } catch (e) {
       if (!tryGpu) throw e;
       // The graphics chip did not work on this device: switch it off and use the processor.
@@ -117,7 +117,7 @@ async function ensureLoaded(key: OfflineModelKey, onStatus: (s: string) => void)
       await unload();
       onStatus('The graphics chip did not work here. Switching to the processor…');
       const w = await getEngine();
-      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: 4096, useCache: true, n_gpu_layers: 0 });
+      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, n_gpu_layers: 0 });
     }
     loadedKey = key;
   })().finally(() => {
@@ -129,6 +129,11 @@ async function ensureLoaded(key: OfflineModelKey, onStatus: (s: string) => void)
 export function hasGraphicsChip(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
 }
+
+let runs = 0;
+
+/** Phones get a smaller memory window: less memory, faster start. */
+const CTX = () => (isAndroidApp() ? 2048 : 4096);
 
 function untilAborted(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {
@@ -142,8 +147,21 @@ function untilAborted(signal: AbortSignal): Promise<never> {
 export async function streamOffline(req: StreamRequest, key: OfflineModelKey, onStatus: (s: string) => void): Promise<void> {
   // The Stop button works even while the model is still starting (it keeps loading in the background).
   await Promise.race([ensureLoaded(key, onStatus), untilAborted(req.signal)]);
-  onStatus('Answering with the offline brain…');
   const w = engine!;
+  const myRun = ++runs;
+  // Show a live timer until the first word, so it never looks frozen.
+  const started = Date.now();
+  let gotWord = false;
+  const tick = () => {
+    if (gotWord) return;
+    const sec = Math.round((Date.now() - started) / 1000);
+    onStatus(
+      `Offline brain is reading your question… ${sec}s` +
+        (sec >= 20 ? ' (phones are slower; short questions are faster)' : ''),
+    );
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
   // Small models sometimes repeat the same sentence over and over: stop them if that happens.
   const guard = new AbortController();
   const onAbort = () => guard.abort();
@@ -151,34 +169,64 @@ export async function streamOffline(req: StreamRequest, key: OfflineModelKey, on
   let text = '';
   let checked = 0;
   let looped = false;
-  try {
-    await w.createChatCompletion({
-      messages: [{ role: 'system', content: req.system }, ...req.messages],
-      stream: true,
-      max_tokens: 700,
-      temperature: 0.6,
-      top_p: 0.9,
-      penalty_repeat: 1.15,
-      penalty_last_n: 256,
-      abortSignal: guard.signal,
-      onData: (chunk: any) => {
-        const t = chunk?.choices?.[0]?.delta?.content;
-        if (!t || looped) return;
-        text += t;
-        req.onToken(t);
-        if (text.length - checked > 150) {
-          checked = text.length;
-          if (isLooping(text)) {
-            looped = true;
-            guard.abort();
-          }
+  const run = w.createChatCompletion({
+    messages: [{ role: 'system', content: req.system }, ...req.messages],
+    stream: true,
+    max_tokens: isAndroidApp() ? 450 : 700,
+    temperature: 0.6,
+    top_p: 0.9,
+    penalty_repeat: 1.15,
+    penalty_last_n: 256,
+    abortSignal: guard.signal,
+    onData: (chunk: any) => {
+      const t = chunk?.choices?.[0]?.delta?.content;
+      if (!t || looped) return;
+      if (!gotWord) {
+        gotWord = true;
+        onStatus('');
+      }
+      text += t;
+      req.onToken(t);
+      if (text.length - checked > 150) {
+        checked = text.length;
+        if (isLooping(text)) {
+          looped = true;
+          guard.abort();
         }
-      },
-    });
+      }
+    },
+  });
+  try {
+    await Promise.race([run, untilAborted(req.signal)]);
   } catch (e) {
-    if (!looped || req.signal.aborted) throw e;
+    if (req.signal.aborted) {
+      // Stop pressed. If the engine does not stop within a moment (it can be busy reading a long
+      // question), shut it down completely; it restarts by itself for the next question.
+      // (Done in the background, so the Stop button reacts instantly.)
+      void Promise.race([
+        run.then(() => true, () => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 800)),
+      ]).then((stoppedNicely) => {
+        if (!stoppedNicely && engine === w && runs === myRun) void unload();
+      });
+      throw e;
+    }
+    if (!looped) throw e;
   } finally {
+    clearInterval(timer);
     req.signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Is the offline brain using several processor cores? (Much faster; needs a special app setting.) */
+export function speedInfo(): string {
+  if (!engine || !loadedKey) return '';
+  try {
+    const multi = (engine as any).isMultithread?.();
+    const n = (engine as any).getNumThreads?.();
+    return multi ? `Using ${n} processor cores.` : 'Using 1 processor core (slower).';
+  } catch {
+    return '';
   }
 }
 
