@@ -154,6 +154,13 @@ function metaNode(m: StoredMessage): HTMLElement {
         .join('');
     meta.appendChild(s);
   }
+  if (m.warnings?.length) {
+    const w = document.createElement('button');
+    w.className = 'key-warn small';
+    w.textContent = `⚠ ${m.warnings.join(' ')} Tap to open Settings.`;
+    w.onclick = () => openSettings();
+    meta.appendChild(w);
+  }
   const row = document.createElement('div');
   row.className = 'meta-row';
   if (m.provider) {
@@ -355,6 +362,7 @@ async function send(text: string) {
     });
     answer.sources = result.sources;
     answer.provider = result.providerLabel;
+    if (result.warnings.length) answer.warnings = result.warnings;
     setModeBadge(result.mode);
   } catch (e: any) {
     if (e?.name === 'AbortError') {

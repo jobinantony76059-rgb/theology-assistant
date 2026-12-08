@@ -6,6 +6,8 @@ import { isNativeApp, loadSettings } from '../settings';
 export const PROVIDERS: Record<CloudId, Provider> = { gemini, groq, openrouter };
 export { lmstudio };
 
+export const GEMINI_BACKUP = 'gemini-flash-lite-latest';
+
 export type Mode = 'online' | 'lmstudio' | 'offline';
 
 export interface AskOptions {
@@ -23,6 +25,8 @@ export interface AskResult {
   providerLabel: string;
   mode: Mode;
   sources: Source[];
+  /** Problems with services that were skipped (e.g. a key that no longer works), to show under the answer. */
+  warnings: string[];
 }
 
 interface Step {
@@ -44,10 +48,20 @@ function chain(): Step[] {
       steps.push({
         label: `${p.label} · ${model}`,
         mode: 'online',
-        firstWordTimeout: 30_000,
+        firstWordTimeout: 25_000,
         run: async (o, signal, onToken) =>
           (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), model.trim())).sources,
       });
+      // Google's big model is often busy; its light model answers in ~2 seconds with the same key.
+      if (id === 'gemini' && !/lite/i.test(model)) {
+        steps.push({
+          label: `${p.label} · ${GEMINI_BACKUP}`,
+          mode: 'online',
+          firstWordTimeout: 30_000,
+          run: async (o, signal, onToken) =>
+            (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), GEMINI_BACKUP)).sources,
+        });
+      }
     }
   }
   if (s.lmstudio.enabled && !isNativeApp()) {
@@ -101,13 +115,16 @@ export async function ask(opts: AskOptions): Promise<AskResult> {
         }, step.firstWordTimeout)
       : undefined;
     if (step.mode !== 'offline') opts.onStatus(`Asking ${step.label.split(' · ')[0]}…`);
+    else if (problems.length) opts.onStatus('Online AI is not available right now. Using the offline brain on this device (slower)…');
     try {
       const sources = await step.run(opts, inner.signal, (t) => {
         started = true;
         opts.onToken(t);
       });
       if (!started) throw new Error(`${step.label} sent an empty answer.`);
-      return { providerLabel: step.label, mode: step.mode, sources };
+      // Only report lasting problems (bad keys), not a busy moment.
+      const warnings = [...new Set(problems.filter((p) => /key/i.test(p)))];
+      return { providerLabel: step.label, mode: step.mode, sources, warnings };
     } catch (e: any) {
       if (opts.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
       if (started) throw new Error(`${step.label.split(' · ')[0]} stopped in the middle of the answer. Please ask again.`);

@@ -18,6 +18,8 @@ export interface StoredMessage {
   sources?: Source[];
   library?: LibraryRef[];
   provider?: string;
+  /** Services that were skipped because their key no longer works. */
+  warnings?: string[];
   error?: boolean;
 }
 
