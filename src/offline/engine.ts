@@ -10,26 +10,61 @@ export interface OfflineModel {
   detail: string;
   bytes: number;
   url: string;
+  /** Recommended answer settings for this model (each model family likes different ones). */
+  sampling: Record<string, number>;
+  /** Extra chat options (e.g. turn off "thinking" mode). */
+  extra?: Record<string, unknown>;
+  /** Old models: still work if already downloaded, but not offered any more. */
+  hidden?: boolean;
 }
 
 export const OFFLINE_MODELS: Record<OfflineModelKey, OfflineModel> = {
+  light: {
+    label: 'Light (fastest, for phones)',
+    detail: 'LFM 2.5 · 350M · made for phones, short answers',
+    bytes: 229_312_224,
+    url: 'https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/main/LFM2.5-350M-Q4_K_M.gguf',
+    sampling: { temperature: 0.3, top_k: 50, top_p: 0.9, min_p: 0.15, penalty_repeat: 1.08, penalty_present: 0.4 },
+  },
+  balanced: {
+    label: 'Balanced (smarter, newer phones)',
+    detail: 'Qwen 3.5 · 0.8B · better knowledge, a bit slower',
+    bytes: 532_517_120,
+    url: 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf',
+    sampling: { temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0.05, penalty_repeat: 1.05, penalty_present: 1.0 },
+    extra: { chat_template_kwargs: { enable_thinking: false } },
+    hidden: true,
+  },
+  best: {
+    label: 'Best (smarter, for the laptop or a strong phone)',
+    detail: 'LFM 2.5 · 1.2B · most accurate offline answers, slower on phones',
+    bytes: 730_895_168,
+    url: 'https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_K_M.gguf',
+    sampling: { temperature: 0.3, top_k: 50, top_p: 0.9, min_p: 0.15, penalty_repeat: 1.08, penalty_present: 0.4 },
+  },
   small: {
-    label: 'Small (recommended for phones)',
-    detail: 'Qwen 2.5 · 0.5B · fast, basic answers',
+    label: 'Small (older)',
+    detail: 'Qwen 2.5 · 0.5B',
     bytes: 491_400_032,
     url: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    sampling: { temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0.05, penalty_repeat: 1.1, penalty_present: 0.8 },
+    hidden: true,
   },
   standard: {
-    label: 'Standard (better, for laptops)',
-    detail: 'Qwen 2.5 · 1.5B · slower, better answers',
+    label: 'Standard (older)',
+    detail: 'Qwen 2.5 · 1.5B',
     bytes: 1_117_320_736,
     url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
+    sampling: { temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0.05, penalty_repeat: 1.1, penalty_present: 0.8 },
+    hidden: true,
   },
   tiny: {
     label: 'Tiny (testing only)',
-    detail: 'SmolLM2 · 135M · very weak, only to test that offline mode works',
+    detail: 'SmolLM2 · 135M',
     bytes: 105_454_432,
     url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    sampling: { temperature: 0.5, top_k: 40, top_p: 0.9, min_p: 0.1, penalty_repeat: 1.15, penalty_present: 0.8 },
+    hidden: true,
   },
 };
 
@@ -107,7 +142,7 @@ async function ensureLoaded(key: OfflineModelKey, onStatus: (s: string) => void)
     try {
       const w = await getEngine();
       // n_gpu_layers 0 = use the processor only (reliable everywhere).
-      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, ...(tryGpu ? {} : { n_gpu_layers: 0 }) });
+      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, ...threads(), ...(tryGpu ? {} : { n_gpu_layers: 0 }) });
     } catch (e) {
       if (!tryGpu) throw e;
       // The graphics chip did not work on this device: switch it off and use the processor.
@@ -117,7 +152,7 @@ async function ensureLoaded(key: OfflineModelKey, onStatus: (s: string) => void)
       await unload();
       onStatus('The graphics chip did not work here. Switching to the processor…');
       const w = await getEngine();
-      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, n_gpu_layers: 0 });
+      await w.loadModelFromUrl(OFFLINE_MODELS[key].url, { n_ctx: CTX(), useCache: true, ...threads(), n_gpu_layers: 0 });
     }
     loadedKey = key;
   })().finally(() => {
@@ -131,6 +166,12 @@ export function hasGraphicsChip(): boolean {
 }
 
 let runs = 0;
+
+/** For testing only: localStorage 'ta-threads' = 1 makes it use one core (like a phone without Fast mode). */
+const threads = () => {
+  const n = Number(localStorage.getItem('ta-threads'));
+  return n > 0 ? { n_threads: n } : {};
+};
 
 /** Phones get a smaller memory window: less memory, faster start. */
 const CTX = () => (isAndroidApp() ? 2048 : 4096);
@@ -169,14 +210,16 @@ export async function streamOffline(req: StreamRequest, key: OfflineModelKey, on
   let text = '';
   let checked = 0;
   let looped = false;
+  if (localStorage.getItem('ta-debug')) console.log('[offline request]', JSON.stringify({ system: req.system, messages: req.messages }));
   const run = w.createChatCompletion({
     messages: [{ role: 'system', content: req.system }, ...req.messages],
     stream: true,
     max_tokens: isAndroidApp() ? 450 : 700,
-    temperature: 0.6,
-    top_p: 0.9,
-    penalty_repeat: 1.15,
-    penalty_last_n: 256,
+    penalty_last_n: 128,
+    ...OFFLINE_MODELS[key].sampling,
+    ...(OFFLINE_MODELS[key].extra ?? {}),
+    // Keep the shared start of the request in memory, so follow-up questions start faster.
+    cache_prompt: true,
     abortSignal: guard.signal,
     onData: (chunk: any) => {
       const t = chunk?.choices?.[0]?.delta?.content;
@@ -187,11 +230,14 @@ export async function streamOffline(req: StreamRequest, key: OfflineModelKey, on
       }
       text += t;
       req.onToken(t);
-      if (text.length - checked > 150) {
+      if (text.length - checked > 60) {
         checked = text.length;
-        if (isLooping(text)) {
+        const cut = loopCut(text);
+        if (cut !== null) {
+          // The model started repeating itself: stop it and remove the repeated part.
           looped = true;
           guard.abort();
+          req.onReplace?.(cut);
         }
       }
     },
@@ -230,16 +276,37 @@ export function speedInfo(): string {
   }
 }
 
-function isLooping(text: string): boolean {
-  const counts = new Map<string, number>();
-  for (const s of text.split(/(?<=[.!?\n])\s+/)) {
-    const k = s.trim().toLowerCase();
-    if (k.length < 30) continue;
-    const n = (counts.get(k) ?? 0) + 1;
-    if (n >= 3) return true;
-    counts.set(k, n);
+/**
+ * Small models sometimes get stuck repeating a phrase ("the Son of God, the only begotten Son, the Son of God…").
+ * If a run of 6 words repeats 3 times in quick succession, return the text cut just before the repeats start; otherwise null.
+ */
+export function loopCut(text: string): string | null {
+  const words = [...text.matchAll(/\S+/g)];
+  const n = 6;
+  if (words.length < n * 3) return null;
+  const seen = new Map<string, number[]>();
+  for (let i = 0; i + n <= words.length; i++) {
+    const key = words
+      .slice(i, i + n)
+      .map((w) => w[0].toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+      .join(' ');
+    const at = seen.get(key);
+    if (at) {
+      at.push(i);
+      // A real loop repeats tightly: three times, each within 20 words of the last.
+      const k = at.length;
+      if (k >= 3 && at[k - 1] - at[k - 2] <= 20 && at[k - 2] - at[k - 3] <= 20) {
+        // Cut where the phrase is repeated for the first time, then back to the end of a sentence or clause.
+        let end = words[at[1]].index!;
+        const head = text.slice(0, end);
+        const stop = Math.max(head.lastIndexOf('. '), head.lastIndexOf('.\n'), head.lastIndexOf('! '), head.lastIndexOf('? '));
+        if (stop > head.length * 0.4) end = stop + 1;
+        else end = head.replace(/(?:[\s,;:]+|\s(?:and|or|but|the|of|a|an|to))+$/i, '').length;
+        return text.slice(0, end).trimEnd() + (/[.!?]$/.test(text.slice(0, end).trimEnd()) ? '' : '.');
+      }
+    } else seen.set(key, [i]);
   }
-  return false;
+  return null;
 }
 
 export function formatBytes(n: number): string {

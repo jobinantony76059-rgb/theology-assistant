@@ -14,8 +14,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'robots.txt'],
       manifest: {
-        name: 'Theology Assistant',
-        short_name: 'Theology',
+        name: 'Theo AI',
+        short_name: 'Theo AI',
         description: 'A study assistant for theology and philosophy',
         theme_color: '#000000',
         background_color: '#000000',

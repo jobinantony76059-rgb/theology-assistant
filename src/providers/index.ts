@@ -22,6 +22,8 @@ export interface AskOptions {
   signal: AbortSignal;
   onToken: (text: string) => void;
   onStatus: (text: string) => void;
+  /** Replace the answer written so far (the offline brain uses it to remove repeated text). */
+  onReplace?: (text: string) => void;
 }
 
 export interface AskResult {
@@ -86,7 +88,7 @@ function chain(): Step[] {
       mode: 'offline',
       run: async (o, signal, onToken) => {
         const { streamOffline } = await import('../offline/engine');
-        await streamOffline({ system: o.offlineSystem, messages: o.offlineMessages, signal, onToken }, key, o.onStatus);
+        await streamOffline({ system: o.offlineSystem, messages: o.offlineMessages, signal, onToken, onReplace: o.onReplace }, key, o.onStatus);
         return [];
       },
     });

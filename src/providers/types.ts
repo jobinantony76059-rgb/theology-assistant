@@ -12,6 +12,8 @@ export interface StreamRequest {
   system: string;
   messages: ChatMessage[];
   onToken: (text: string) => void;
+  /** Replace everything written so far (used to remove a repeated part). */
+  onReplace?: (text: string) => void;
   signal: AbortSignal;
 }
 

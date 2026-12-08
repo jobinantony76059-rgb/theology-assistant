@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Theology Assistant",
+  "productName": "Theo AI",
   "version": "1.0.0",
   "identifier": "org.theologyassistant.study",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Theology Assistant",
+        "title": "Theo AI",
         "width": 1100,
         "height": 780,
         "minWidth": 380,

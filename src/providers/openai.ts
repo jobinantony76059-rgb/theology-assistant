@@ -49,6 +49,6 @@ function openAICompatible(id: ProviderId, label: string, defaultBase: string, ex
 
 export const groq = openAICompatible('groq', 'Groq', 'https://api.groq.com/openai/v1');
 export const openrouter = openAICompatible('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', {
-  'X-Title': 'Theology Assistant',
+  'X-Title': 'Theo AI',
 });
 export const lmstudio = openAICompatible('lmstudio', 'LM Studio', 'http://localhost:1234/v1');

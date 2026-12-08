@@ -6,7 +6,7 @@ export interface ProviderSettings {
   url?: string;
 }
 
-export type OfflineModelKey = 'small' | 'standard' | 'tiny';
+export type OfflineModelKey = 'light' | 'balanced' | 'best' | 'small' | 'standard' | 'tiny';
 
 export interface Settings {
   /** Order of the online (cloud) services. */
@@ -27,7 +27,7 @@ export const DEFAULTS: Settings = {
     openrouter: { key: '', model: 'openrouter/free' },
   },
   lmstudio: { enabled: false, url: 'http://localhost:1234/v1', model: '' },
-  offline: { model: 'small', ready: '', gpu: false },
+  offline: { model: 'light', ready: '', gpu: false },
   mode: 'auto',
 };
 

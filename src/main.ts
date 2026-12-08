@@ -1,7 +1,7 @@
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, OFFLINE_SYSTEM, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { STUDENT, PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, OFFLINE_SYSTEM, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -214,6 +214,11 @@ function metaNode(m: StoredMessage): HTMLElement {
   return meta;
 }
 
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 /** Example questions on the start screen, by topic. */
 const TOPICS: { name: string; qs: string[] }[] = [
   { name: 'Doctrine', qs: ['Explain the Trinity in simple words.', 'What is transubstantiation?', 'What is the difference between dogma and doctrine?'] },
@@ -232,7 +237,7 @@ function renderMessages() {
     empty.className = 'empty';
     empty.innerHTML = `
       <img src="icon.svg" alt="" width="52" height="52" class="empty-logo" />
-      <h2>What shall we study today?</h2>
+      <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
       <p class="empty-sub">Scripture, doctrine, the Fathers and philosophy, with sources from a built-in library.</p>
       ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="topic-tabs" role="tablist">${TOPICS.map(
@@ -447,7 +452,9 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
     offlineMessages.push({ role: 'user', content: brief(prevU.display ?? prevU.content, 200) });
     offlineMessages.push({ role: 'assistant', content: brief(prevA.content, 300) });
   }
-  const top = answer.library?.[0];
+  // Small offline models copy old-fashioned library text instead of answering, so they only get a passage
+  // when a tool chose it on purpose (for example the reading for a homily).
+  const top = opts.passages?.length ? answer.library?.[0] : undefined;
   offlineMessages.push({
     role: 'user',
     content:
@@ -475,7 +482,7 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
       system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
       messages: history,
       compactMessages: compact,
-      offlineSystem: `${OFFLINE_SYSTEM} ${currentFacts()}`,
+      offlineSystem: OFFLINE_SYSTEM,
       offlineMessages,
       signal: controller.signal,
       onToken: (t) => {
@@ -487,6 +494,10 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
         }
       },
       onStatus: (s) => (status.textContent = s),
+      onReplace: (t) => {
+        answer.content = t;
+        requestAnimationFrame(paint);
+      },
     });
     answer.sources = result.sources;
     answer.provider = result.providerLabel;
@@ -676,6 +687,18 @@ async function startApp() {
   $('close-settings').addEventListener('click', closeSettings);
   initTools({ send: (t, o) => send(t, o), busy: () => !!controller });
   $('tools-btn').addEventListener('click', () => openTools());
+}
+
+// ---------------- Opening animation ----------------
+{
+  const intro = document.getElementById('intro');
+  const hello = document.getElementById('intro-hello');
+  if (hello) hello.textContent = `${greeting()}, ${STUDENT.name}`;
+  const lockHello = document.getElementById('lock-hello');
+  if (lockHello) lockHello.textContent = `Welcome back, ${STUDENT.name}. Enter your passcode to continue.`;
+  const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => intro?.classList.add('done'), quick ? 0 : 1500);
+  setTimeout(() => intro?.remove(), quick ? 300 : 2100);
 }
 
 // ---------------- Boot ----------------

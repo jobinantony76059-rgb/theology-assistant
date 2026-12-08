@@ -62,7 +62,7 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
           <button id="lock-now" class="btn ghost">Lock app</button>
         </div>
       </section>
-      <p class="muted small center">Theology Assistant · version 1.0</p>`;
+      <p class="muted small center">Theo AI · made for Brother Sonu · version 1.1</p>`;
 
     renderLocalBrains(root.querySelector('#local-brains')!);
     const box = root.querySelector('#providers')!;

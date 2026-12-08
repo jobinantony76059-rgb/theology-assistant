@@ -4,7 +4,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // Never change it after the first APK is given, or that data is lost.
 const config: CapacitorConfig = {
   appId: 'org.theologyassistant.study',
-  appName: 'Theology Assistant',
+  appName: 'Theo AI',
   webDir: 'dist',
   backgroundColor: '#000000',
   android: { allowMixedContent: false },

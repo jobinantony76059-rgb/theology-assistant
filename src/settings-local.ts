@@ -97,9 +97,10 @@ async function wireOffline(root: HTMLElement) {
   const body = root.querySelector<HTMLElement>('#off-body')!;
   const eng = await import('./offline/engine');
   const s = loadSettings();
-  // Phones usually have little memory: suggest the small model there.
-  const lowMemory = ((navigator as any).deviceMemory ?? 8) <= 4;
-  let choice: OfflineModelKey = s.offline.ready || s.offline.model || (lowMemory ? 'small' : 'small');
+  // Suggest the Light model on phones and the Best model on the laptop.
+  const suggested: OfflineModelKey = isAndroidApp() ? 'light' : 'best';
+  const offered = (k: OfflineModelKey) => !eng.OFFLINE_MODELS[k].hidden;
+  let choice: OfflineModelKey = s.offline.ready || (offered(s.offline.model) ? s.offline.model : suggested);
 
   const est = await navigator.storage?.estimate?.().catch(() => undefined);
   const free = est?.quota && est.usage !== undefined ? est.quota - est.usage : undefined;
@@ -116,11 +117,12 @@ async function wireOffline(root: HTMLElement) {
     body.innerHTML = `
       <div class="model-list" role="radiogroup" aria-label="Offline model">
         ${(Object.keys(eng.OFFLINE_MODELS) as OfflineModelKey[])
+          .filter((k) => offered(k) || readyNow === k || choice === k)
           .map((k) => {
             const m = eng.OFFLINE_MODELS[k];
             return `<label class="model-opt ${choice === k ? 'sel' : ''}">
               <input type="radio" name="off-model" value="${k}" ${choice === k ? 'checked' : ''} />
-              <span class="model-txt"><b>${m.label}</b><span class="small muted">${m.detail} · ${eng.formatBytes(m.bytes)}</span></span>
+              <span class="model-txt"><b>${m.label}${k === suggested ? ' <span class="pill">Suggested</span>' : ''}</b><span class="small muted">${m.detail} · ${eng.formatBytes(m.bytes)}</span></span>
               ${readyNow === k ? '<span class="pill ok">Ready</span>' : ''}
             </label>`;
           })

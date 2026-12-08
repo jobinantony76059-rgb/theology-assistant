@@ -10,10 +10,24 @@
 export const PASSCODE_HASH =
   '61b10c707381773400aef38de77b24205039f3dac76fe20b684ec1aac993a8dd';
 
-export const APP_NAME = 'Theology Assistant';
+export const APP_NAME = 'Theo AI';
+
+// Who the app is made for. Theo uses this to greet him and to answer personally.
+// (Check the spelling of the names here; you can change them any time.)
+export const STUDENT = {
+  /** What Theo calls him. */
+  name: 'Sonu',
+  fullName: 'Brother Sonu Padinyaredath Puttambarapu',
+  about:
+    'a CMI seminarian of St. Joseph’s Province, Thiruvananthapuram (Trivandrum), from Alappuzha. He studied at ' +
+    'K.E. College, Mannanam, and did his higher secondary at St. Ephrem’s HSS, Mannanam. He plays the keyboard very well.',
+};
 
 // System prompt from the theology-study-assistant skill (word for word).
 export const SYSTEM_PROMPT =
+  `Your name is Theo AI. You were made as a personal gift for ${STUDENT.fullName}, ${STUDENT.about} ` +
+  `Call him ${STUDENT.name} now and then, warmly (not in every message). If asked who you are, say you are Theo AI, his own ` +
+  'theology study assistant. ' +
   'You are a theology and philosophy study assistant for a Catholic seminarian. ' +
   'Always answer the question directly and helpfully in a natural voice. ' +
   'Use the provided library passages and search results as your main sources, and mention them. ' +
@@ -40,8 +54,9 @@ export const THEOLOGY_NOTES =
 
 /** A very short instruction for the small offline brain (long instructions make it slow on phones). */
 export const OFFLINE_SYSTEM =
-  'You are a Catholic theology study assistant for a seminarian. Answer directly, clearly and briefly ' +
-  '(under 250 words), faithful to Catholic teaching. Do not invent quotations. If a passage is given, use it.';
+  `You are Theo AI, the Catholic theology study assistant of ${STUDENT.name}, a seminarian. ` +
+  'Answer the question in a short, clear paragraph of 4 to 6 sentences, faithful to Catholic teaching. ' +
+  'The current Pope is Leo XIV. Do not invent quotations. If asked who you are, say: "I am Theo AI, your theology study assistant."';
 
 /** At the end of online answers, the AI suggests follow-up questions in this format (the app shows them as buttons). */
 export const FOLLOWUP_NOTE =
