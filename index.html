@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#6b1d2a" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="Private study assistant" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -14,11 +15,14 @@
     <!-- Passcode screen -->
     <section id="lock" class="lock" hidden>
       <form id="lock-form" class="lock-card" autocomplete="off">
-        <img src="icon.svg" alt="" class="lock-logo" width="72" height="72" />
+        <img src="icon.svg" alt="" class="lock-logo" width="64" height="64" />
         <h1>Theology Assistant</h1>
-        <p class="muted">Enter the passcode to open.</p>
-        <input id="lock-input" type="password" inputmode="text" placeholder="Passcode" aria-label="Passcode" />
-        <button type="submit" class="btn primary">Open</button>
+        <p class="muted">Enter your passcode to continue</p>
+        <div class="input-wrap">
+          <span class="input-icon" data-icon="lock"></span>
+          <input id="lock-input" type="password" placeholder="Passcode" aria-label="Passcode" />
+        </div>
+        <button type="submit" class="btn primary wide">Continue</button>
         <p id="lock-error" class="error" role="alert"></p>
       </form>
     </section>
@@ -27,38 +31,42 @@
     <div id="app" class="app" hidden>
       <aside id="drawer" class="drawer" aria-label="Chat history">
         <div class="drawer-head">
-          <button id="new-chat" class="btn primary wide">＋ New chat</button>
+          <div class="drawer-brand"><img src="icon.svg" alt="" width="28" height="28" /> <span>Theology Assistant</span></div>
+          <button id="new-chat" class="nav-btn"><span data-icon="newChat"></span> New chat</button>
         </div>
+        <div class="drawer-label">Chats</div>
         <nav id="chat-list" class="chat-list"></nav>
         <div class="drawer-foot">
-          <button id="open-settings-2" class="btn ghost wide">⚙ Settings</button>
+          <button id="open-settings-2" class="nav-btn"><span data-icon="settings"></span> Settings</button>
         </div>
       </aside>
       <div id="scrim" class="scrim"></div>
 
       <main class="main">
         <header class="topbar">
-          <button id="menu" class="icon-btn" aria-label="Chat history">☰</button>
-          <div class="brand"><img src="icon.svg" alt="" width="26" height="26" /> <span>Theology Assistant</span></div>
-          <button id="new-chat-2" class="icon-btn" aria-label="New chat">＋</button>
-          <button id="open-settings" class="icon-btn" aria-label="Settings">⚙</button>
+          <button id="menu" class="icon-btn mobile-only" aria-label="Open chat history"><span data-icon="menu"></span></button>
+          <div class="brand"><span>Theology Assistant</span></div>
+          <button id="new-chat-2" class="icon-btn mobile-only" aria-label="New chat"><span data-icon="newChat"></span></button>
+          <button id="open-settings" class="icon-btn" aria-label="Settings"><span data-icon="settings"></span></button>
         </header>
 
         <div id="messages" class="messages" aria-live="polite"></div>
 
-        <form id="composer" class="composer">
-          <textarea id="input" rows="1" placeholder="Ask anything about theology, philosophy or your studies…" aria-label="Message"></textarea>
-          <button id="send" type="submit" class="send" aria-label="Send">➤</button>
-          <button id="stop" type="button" class="send stop" aria-label="Stop" hidden>■</button>
-        </form>
-        <p class="footnote">Answers come from an online AI and may contain mistakes. Check important facts.</p>
+        <div class="composer-wrap">
+          <form id="composer" class="composer">
+            <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Message"></textarea>
+            <button id="send" type="submit" class="send" aria-label="Send" disabled><span data-icon="arrowUp"></span></button>
+            <button id="stop" type="button" class="send stop" aria-label="Stop" hidden><span data-icon="stop"></span></button>
+          </form>
+          <p class="footnote">AI can make mistakes. Check important facts.</p>
+        </div>
       </main>
     </div>
 
     <!-- Settings -->
     <section id="settings" class="settings" hidden>
       <header class="topbar">
-        <button id="close-settings" class="icon-btn" aria-label="Back">←</button>
+        <button id="close-settings" class="icon-btn" aria-label="Back"><span data-icon="back"></span></button>
         <div class="brand"><span>Settings</span></div>
       </header>
       <div class="settings-body" id="settings-body"></div>

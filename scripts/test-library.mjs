@@ -2,7 +2,7 @@
 // Run with:  npm run test:library
 import { readFileSync, existsSync } from 'node:fs';
 import MiniSearch from 'minisearch';
-import { INDEX_OPTIONS, SEARCH_OPTIONS } from '../src/library/search-options.ts';
+import { INDEX_OPTIONS, SEARCH_OPTIONS, expandQuery } from '../src/library/search-options.ts';
 
 const ms = MiniSearch.loadJSON(readFileSync('public/library/index.json', 'utf8'), INDEX_OPTIONS);
 const meta = JSON.parse(readFileSync('public/library/meta.json', 'utf8'));
@@ -10,6 +10,9 @@ const shard = (n) => JSON.parse(readFileSync(`public/library/shards/s${n}.json`,
 const get = (id) => shard(Math.floor(id / meta.shardSize))[id % meta.shardSize];
 
 const tests = [
+  ['What are Aquinas’s five ways?', (p) => p.s.startsWith('ST I, Q.2, A.3')],
+  ['Is God simple?', (p) => p.s.startsWith('ST I, Q.3')],
+  ['Explain the Trinity in simple words.', (p) => /Trinity/.test(p.s)],
   ['What are the five ways Aquinas proves God exists?', (p) => p.s.startsWith('ST I, Q.2, A.3')],
   ['Blessed are the poor in spirit', (p) => p.s.startsWith('Matthew 5')],
   ['Catena poor in spirit beatitudes', (p) => p.w.startsWith('Catena') && p.s.startsWith('Matthew 5')],
@@ -24,7 +27,7 @@ const tests = [
 
 let pass = 0;
 for (const [q, ok] of tests) {
-  const hits = ms.search(q, SEARCH_OPTIONS).slice(0, 5);
+  const hits = ms.search(expandQuery(q), SEARCH_OPTIONS).slice(0, 5);
   const passages = hits.map((h) => get(h.id));
   const rank = passages.findIndex(ok);
   if (rank >= 0) pass++;

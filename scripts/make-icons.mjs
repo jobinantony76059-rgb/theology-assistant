@@ -40,7 +40,7 @@ function png(size, rgba) {
 }
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const TOP = hex('#8c2a3a'), BOT = hex('#5a1622'), GOLD = hex('#e0b55a'), PAGE = hex('#f4e6c8');
+const TOP = hex('#111111'), BOT = hex('#000000'), GOLD = hex('#ffffff'), PAGE = hex('#bdbdbd');
 
 const quad = (a, b, c, t) => (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c;
 function inRoundRect(x, y, x0, y0, w, h, r) {

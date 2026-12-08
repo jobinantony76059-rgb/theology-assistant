@@ -2,6 +2,7 @@ import { PROVIDERS } from './providers';
 import type { ProviderId } from './providers/types';
 import { DEFAULTS, loadSettings, saveSettings } from './settings';
 import { getMeta } from './library/library';
+import { icons } from './icons';
 
 const KEY_HELP: Record<ProviderId, { url: string; steps: string }> = {
   gemini: {
@@ -71,10 +72,10 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
           <span class="order-num">${idx + 1}</span>
           <strong>${p.label}</strong>
           <span class="spacer"></span>
-          <button class="icon-btn sm" data-act="up" ${idx === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
-          <button class="icon-btn sm" data-act="down" ${idx === s.order.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
+          <button class="icon-btn sm" data-act="up" ${idx === 0 ? 'disabled' : ''} aria-label="Move up">${icons.up}</button>
+          <button class="icon-btn sm" data-act="down" ${idx === s.order.length - 1 ? 'disabled' : ''} aria-label="Move down">${icons.down}</button>
         </div>
-        <p class="muted small">${help.steps} <a href="${help.url}" target="_blank" rel="noopener noreferrer">Get a free key ↗</a></p>
+        <p class="muted small">${help.steps} <a class="src-link" href="${help.url}" target="_blank" rel="noopener noreferrer">Get a free key ${icons.external}</a></p>
         <label class="field">API key
           <div class="key-row">
             <input type="password" data-f="key" value="" placeholder="Paste key here" autocomplete="off" spellcheck="false" />

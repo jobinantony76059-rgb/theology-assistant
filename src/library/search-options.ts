@@ -35,3 +35,23 @@ export const SEARCH_OPTIONS = {
   fuzzy: (term: string) => (term.length > 6 ? 0.15 : false),
   combineWith: 'OR' as const,
 };
+
+// Well-known topics that plain keyword search finds poorly: add the words the classic texts actually use.
+const EXPANSIONS: [RegExp, string][] = [
+  [/\bfive ways\b|quinque vi|proofs? (of|for) god|god'?s existence|existence of god|does god exist/i,
+    'existence God proved five ways motion efficient cause possibility necessity gradation governance'],
+  [/\b(divine )?simplicity\b|is god simple/i, 'simplicity God altogether composition'],
+  [/\banalog(y|ical)\b/i, 'analogically univocally equivocally names God'],
+  [/\bcreat(ion|ed) (out of|from) nothing|ex nihilo/i, 'creation nothing create produced'],
+  [/\bimage of god\b|imago dei/i, 'image God man likeness'],
+  [/\bbeatitudes?\b|sermon on the mount/i, 'blessed poor spirit meek mourn hunger thirst justice merciful clean heart peacemakers'],
+  [/\bour father\b|lord'?s prayer/i, 'father heaven hallowed name kingdom come daily bread trespasses'],
+  [/\beucharist|real presence|body and blood/i, 'eucharist body blood bread cup flesh'],
+  [/\bpeter\b.*\brock|primacy of peter|keys of the kingdom/i, 'peter rock church keys kingdom heaven'],
+];
+
+/** Add classic-text words for famous topics (e.g. "five ways") before searching. */
+export function expandQuery(query: string): string {
+  const extra = EXPANSIONS.filter(([re]) => re.test(query)).map(([, words]) => words);
+  return extra.length ? `${query} ${extra.join(' ')}` : query;
+}

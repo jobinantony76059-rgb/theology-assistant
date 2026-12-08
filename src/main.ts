@@ -8,8 +8,17 @@ import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from '
 import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './library/library';
 import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
+import { icons } from './icons';
 
 registerSW({ immediate: true });
+
+function fillIcons(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
+    el.innerHTML = icons[el.dataset.icon as keyof typeof icons] ?? '';
+    el.classList.add('ico');
+  });
+}
+fillIcons();
 
 // Links inside answers open in a new tab.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -47,6 +56,10 @@ $('lock-form').addEventListener('submit', async (e) => {
     startApp();
   } else {
     $('lock-error').textContent = 'That passcode is not right. Try again.';
+    const card = $('lock-form');
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
     input.select();
   }
 });
@@ -99,15 +112,15 @@ function libraryNode(refs: LibraryRef[], label: string): HTMLElement {
   const box = document.createElement('div');
   box.className = 'library';
   box.innerHTML =
-    `<span class="sources-label">${label}</span>` +
+    (label ? `<span class="sources-label">${icons.book} ${label}</span>` : '') +
     refs
       .map(
         (r) => `
       <details class="lib-item">
-        <summary><span class="lnum">L${r.n}</span> <b>${escapeHtml(r.author)}</b>, <i>${escapeHtml(r.work)}</i>, ${escapeHtml(r.section)}
-          <span class="trad">${escapeHtml(r.tradition)}</span></summary>
+        <summary><span class="lnum">L${r.n}</span><span class="lib-title"><b>${escapeHtml(r.author)}</b> · <i>${escapeHtml(r.work)}</i><br><span class="lib-sec">${escapeHtml(r.section)}</span>
+          <span class="trad">${escapeHtml(r.tradition)}</span></span><span class="lib-chev">${icons.chevron}</span></summary>
         <blockquote>${escapeHtml(r.text)}</blockquote>
-        <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">Open the source ↗</a>
+        <a class="src-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">Open the source ${icons.external}</a>
       </details>`,
       )
       .join('');
@@ -123,7 +136,7 @@ function metaNode(m: StoredMessage): HTMLElement {
   if (related.length) {
     const more = document.createElement('details');
     more.className = 'more-related';
-    more.innerHTML = `<summary>${related.length} ${cited.length ? 'more ' : ''}related passage${related.length > 1 ? 's' : ''} in the library</summary>`;
+    more.innerHTML = `<summary>${icons.chevron} ${related.length} ${cited.length ? 'more ' : ''}related passage${related.length > 1 ? 's' : ''} in the library</summary>`;
     more.appendChild(libraryNode(related, ''));
     meta.appendChild(more);
   }
@@ -131,7 +144,7 @@ function metaNode(m: StoredMessage): HTMLElement {
     const s = document.createElement('div');
     s.className = 'sources';
     s.innerHTML =
-      '<span class="sources-label">Web sources</span>' +
+      `<span class="sources-label">${icons.globe} Web sources</span>` +
       m.sources
         .slice(0, 8)
         .map(
@@ -151,14 +164,16 @@ function metaNode(m: StoredMessage): HTMLElement {
   }
   if (m.content && !m.error) {
     const copy = document.createElement('button');
-    copy.className = 'link-btn';
-    copy.textContent = 'Copy';
+    copy.className = 'act-btn';
+    copy.setAttribute('aria-label', 'Copy answer');
+    copy.title = 'Copy';
+    copy.innerHTML = icons.copy;
     copy.onclick = async () => {
       await navigator.clipboard.writeText(m.content);
-      copy.textContent = 'Copied';
-      setTimeout(() => (copy.textContent = 'Copy'), 1500);
+      copy.innerHTML = icons.check;
+      setTimeout(() => (copy.innerHTML = icons.copy), 1500);
     };
-    row.appendChild(copy);
+    row.prepend(copy);
   }
   meta.appendChild(row);
   return meta;
@@ -178,13 +193,13 @@ function renderMessages() {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.innerHTML = `
-      <img src="icon.svg" alt="" width="64" height="64" />
-      <h2>How can I help you study today?</h2>
-      ${hasAnyKey(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button>.</p>'}
-      <div class="suggestions">${SUGGESTIONS.map((s) => `<button class="suggestion">${escapeHtml(s)}</button>`).join('')}</div>`;
+      <img src="icon.svg" alt="" width="52" height="52" class="empty-logo" />
+      <h2>What shall we study today?</h2>
+      ${hasAnyKey(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
+      <div class="suggestions">${SUGGESTIONS.map((s, i) => `<button class="suggestion" style="--i:${i}"><span>${escapeHtml(s)}</span>${icons.arrowUp}</button>`).join('')}</div>`;
     el.appendChild(empty);
     el.querySelectorAll<HTMLButtonElement>('.suggestion').forEach((b) =>
-      b.addEventListener('click', () => send(b.textContent || '')),
+      b.addEventListener('click', () => send(b.querySelector('span')?.textContent || '')),
     );
     el.querySelector('#go-settings')?.addEventListener('click', openSettings);
     return;
@@ -210,7 +225,7 @@ function renderChatList() {
     const del = document.createElement('button');
     del.className = 'chat-del';
     del.setAttribute('aria-label', 'Delete chat');
-    del.textContent = '🗑';
+    del.innerHTML = icons.trash;
     del.onclick = async () => {
       if (!confirm(`Delete "${c.title}"?`)) return;
       chats = chats.filter((x) => x.id !== c.id);
@@ -240,6 +255,7 @@ async function persist() {
 function setBusy(busy: boolean) {
   $('send').hidden = busy;
   $('stop').hidden = !busy;
+  updateSendState();
 }
 
 // ---------------- Sending a question ----------------
@@ -255,12 +271,16 @@ async function send(text: string) {
   autoGrow();
 
   if (current.messages.length === 0) current.title = text.length > 48 ? text.slice(0, 48) + '…' : text;
-  current.messages.push({ role: 'user', content: text });
-  renderMessages();
+  const userMsg: StoredMessage = { role: 'user', content: text };
+  current.messages.push(userMsg);
+  if (current.messages.length === 1) messagesEl().innerHTML = '';
+  const userNode = messageNode(userMsg);
+  userNode.classList.add('enter');
+  messagesEl().appendChild(userNode);
 
   const answer: StoredMessage = { role: 'assistant', content: '' };
   const node = document.createElement('div');
-  node.className = 'msg assistant';
+  node.className = 'msg assistant enter';
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
   bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
@@ -309,6 +329,7 @@ async function send(text: string) {
     pending = false;
     const nearBottom = messagesEl().scrollHeight - messagesEl().scrollTop - messagesEl().clientHeight < 120;
     bubble.innerHTML = md(answer.content);
+    bubble.classList.add('streaming');
     if (nearBottom) messagesEl().scrollTop = messagesEl().scrollHeight;
   };
 
@@ -355,13 +376,21 @@ async function send(text: string) {
     if (answer.error) answer.library = undefined;
   }
   current.messages.push(answer);
-  node.replaceWith(messageNode(answer));
+  const finalNode = messageNode(answer);
+  finalNode.classList.add('settle');
+  node.replaceWith(finalNode);
   messagesEl().scrollTop = messagesEl().scrollHeight;
   await persist();
 }
 
 // ---------------- Layout helpers ----------------
+function updateSendState() {
+  const send = $<HTMLButtonElement>('send');
+  send.disabled = !$<HTMLTextAreaElement>('input').value.trim();
+}
+
 function autoGrow() {
+  updateSendState();
   const t = $<HTMLTextAreaElement>('input');
   t.style.height = 'auto';
   t.style.height = Math.min(t.scrollHeight, 180) + 'px';

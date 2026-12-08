@@ -1,5 +1,5 @@
 import type MiniSearchType from 'minisearch';
-import { INDEX_OPTIONS, SEARCH_OPTIONS, processTerm } from './search-options';
+import { INDEX_OPTIONS, SEARCH_OPTIONS, expandQuery, processTerm } from './search-options';
 
 /** Where the library files live. (The Android app will point this at the website.) */
 export const LIBRARY_BASE = `${import.meta.env.BASE_URL}library/`;
@@ -91,7 +91,7 @@ export async function searchLibrary(query: string, max = 5): Promise<Passage[]> 
   // A long request with only one meaningful word (e.g. "rewrite my email, I will be late") is not a study question.
   if (content.length === 1 && query.trim().split(/\s+/).length > 6) return [];
   const needed = content.length === 1 ? 1 : 2;
-  const hits = index.search(query, SEARCH_OPTIONS);
+  const hits = index.search(expandQuery(query), SEARCH_OPTIONS);
   if (hits.length === 0) return [];
   const top = hits[0].score;
   const good = hits
