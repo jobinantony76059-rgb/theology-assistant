@@ -1,0 +1,374 @@
+import './style.css';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, HISTORY_TURNS } from './config';
+import { ask } from './providers';
+import { hasAnyKey, loadSettings } from './settings';
+import { Chat, StoredMessage, loadChats, newChat, saveChats } from './storage';
+import { renderSettings } from './settings-view';
+import { registerSW } from 'virtual:pwa-register';
+
+registerSW({ immediate: true });
+
+// Links inside answers open in a new tab.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ---------------- Passcode (light lock) ----------------
+const UNLOCK_KEY = 'ta-unlocked';
+
+async function sha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function showLock() {
+  $('lock').hidden = false;
+  $('app').hidden = true;
+  $('settings').hidden = true;
+  setTimeout(() => $<HTMLInputElement>('lock-input').focus(), 50);
+}
+
+$('lock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('lock-input');
+  if ((await sha256(input.value.trim())) === PASSCODE_HASH) {
+    localStorage.setItem(UNLOCK_KEY, PASSCODE_HASH);
+    input.value = '';
+    $('lock-error').textContent = '';
+    $('lock').hidden = true;
+    startApp();
+  } else {
+    $('lock-error').textContent = 'That passcode is not right. Try again.';
+    input.select();
+  }
+});
+
+export function lockApp() {
+  localStorage.removeItem(UNLOCK_KEY);
+  location.reload();
+}
+
+// ---------------- Chat state ----------------
+let chats: Chat[] = [];
+let current: Chat = newChat();
+let controller: AbortController | null = null;
+
+const messagesEl = () => $('messages');
+
+function md(text: string): string {
+  return DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function hostOf(url: string, title: string): string {
+  // Gemini source links are redirect links; the title usually holds the site name.
+  if (title && !title.startsWith('http')) return title;
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return title || url;
+  }
+}
+
+function messageNode(m: StoredMessage): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = `msg ${m.role}${m.error ? ' error-msg' : ''}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  if (m.role === 'user') bubble.textContent = m.content;
+  else bubble.innerHTML = md(m.content);
+  wrap.appendChild(bubble);
+  if (m.role === 'assistant') wrap.appendChild(metaNode(m));
+  return wrap;
+}
+
+function metaNode(m: StoredMessage): HTMLElement {
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  if (m.sources?.length) {
+    const s = document.createElement('div');
+    s.className = 'sources';
+    s.innerHTML =
+      '<span class="sources-label">Sources</span>' +
+      m.sources
+        .slice(0, 8)
+        .map(
+          (src, i) =>
+            `<a class="chip" href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer">${i + 1}. ${escapeHtml(hostOf(src.url, src.title))}</a>`,
+        )
+        .join('');
+    meta.appendChild(s);
+  }
+  const row = document.createElement('div');
+  row.className = 'meta-row';
+  if (m.provider) {
+    const p = document.createElement('span');
+    p.className = 'badge';
+    p.textContent = m.provider;
+    row.appendChild(p);
+  }
+  if (m.content && !m.error) {
+    const copy = document.createElement('button');
+    copy.className = 'link-btn';
+    copy.textContent = 'Copy';
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(m.content);
+      copy.textContent = 'Copied';
+      setTimeout(() => (copy.textContent = 'Copy'), 1500);
+    };
+    row.appendChild(copy);
+  }
+  meta.appendChild(row);
+  return meta;
+}
+
+const SUGGESTIONS = [
+  'Explain the Trinity in simple words.',
+  'What are Aquinas’s five ways?',
+  'Summarize the main teachings of Vatican II.',
+  'How do Catholics and Orthodox differ on the filioque?',
+];
+
+function renderMessages() {
+  const el = messagesEl();
+  el.innerHTML = '';
+  if (current.messages.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.innerHTML = `
+      <img src="icon.svg" alt="" width="64" height="64" />
+      <h2>How can I help you study today?</h2>
+      ${hasAnyKey(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button>.</p>'}
+      <div class="suggestions">${SUGGESTIONS.map((s) => `<button class="suggestion">${escapeHtml(s)}</button>`).join('')}</div>`;
+    el.appendChild(empty);
+    el.querySelectorAll<HTMLButtonElement>('.suggestion').forEach((b) =>
+      b.addEventListener('click', () => send(b.textContent || '')),
+    );
+    el.querySelector('#go-settings')?.addEventListener('click', openSettings);
+    return;
+  }
+  for (const m of current.messages) el.appendChild(messageNode(m));
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderChatList() {
+  const list = $('chat-list');
+  list.innerHTML = '';
+  for (const c of chats) {
+    const row = document.createElement('div');
+    row.className = 'chat-item' + (c.id === current.id ? ' active' : '');
+    const btn = document.createElement('button');
+    btn.className = 'chat-title';
+    btn.textContent = c.title;
+    btn.onclick = () => {
+      current = c;
+      renderAll();
+      closeDrawer();
+    };
+    const del = document.createElement('button');
+    del.className = 'chat-del';
+    del.setAttribute('aria-label', 'Delete chat');
+    del.textContent = '🗑';
+    del.onclick = async () => {
+      if (!confirm(`Delete "${c.title}"?`)) return;
+      chats = chats.filter((x) => x.id !== c.id);
+      await saveChats(chats);
+      if (current.id === c.id) current = newChat();
+      renderAll();
+    };
+    row.append(btn, del);
+    list.appendChild(row);
+  }
+  if (chats.length === 0) list.innerHTML = '<p class="muted small pad">Your chats will appear here.</p>';
+}
+
+function renderAll() {
+  renderMessages();
+  renderChatList();
+}
+
+async function persist() {
+  current.updated = Date.now();
+  if (!chats.includes(current)) chats.unshift(current);
+  chats.sort((a, b) => b.updated - a.updated);
+  await saveChats(chats);
+  renderChatList();
+}
+
+function setBusy(busy: boolean) {
+  $('send').hidden = busy;
+  $('stop').hidden = !busy;
+}
+
+// ---------------- Sending a question ----------------
+async function send(text: string) {
+  text = text.trim();
+  if (!text || controller) return;
+  if (!hasAnyKey(loadSettings())) {
+    openSettings();
+    return;
+  }
+  const input = $<HTMLTextAreaElement>('input');
+  input.value = '';
+  autoGrow();
+
+  if (current.messages.length === 0) current.title = text.length > 48 ? text.slice(0, 48) + '…' : text;
+  current.messages.push({ role: 'user', content: text });
+  renderMessages();
+
+  const answer: StoredMessage = { role: 'assistant', content: '' };
+  const node = document.createElement('div');
+  node.className = 'msg assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+  const status = document.createElement('div');
+  status.className = 'status muted small';
+  node.append(bubble, status);
+  messagesEl().appendChild(node);
+  messagesEl().scrollTop = messagesEl().scrollHeight;
+
+  controller = new AbortController();
+  setBusy(true);
+
+  const history = current.messages
+    .filter((m) => !m.error)
+    .slice(-HISTORY_TURNS)
+    .map((m) => ({ role: m.role, content: m.content }));
+
+  let pending = false;
+  const paint = () => {
+    pending = false;
+    const nearBottom = messagesEl().scrollHeight - messagesEl().scrollTop - messagesEl().clientHeight < 120;
+    bubble.innerHTML = md(answer.content);
+    if (nearBottom) messagesEl().scrollTop = messagesEl().scrollHeight;
+  };
+
+  try {
+    const result = await ask({
+      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}`,
+      messages: history,
+      signal: controller.signal,
+      onToken: (t) => {
+        answer.content += t;
+        status.textContent = '';
+        if (!pending) {
+          pending = true;
+          requestAnimationFrame(paint);
+        }
+      },
+      onStatus: (s) => (status.textContent = s),
+    });
+    answer.sources = result.sources;
+    answer.provider = result.providerLabel;
+  } catch (e: any) {
+    if (e?.name === 'AbortError') {
+      answer.content += answer.content ? '\n\n*(stopped)*' : '*(stopped)*';
+    } else if (e?.message === 'NO_KEY') {
+      answer.content = 'Please add a free API key in Settings first.';
+      answer.error = true;
+    } else {
+      answer.error = !answer.content;
+      answer.content +=
+        (answer.content ? '\n\n' : '') +
+        `**Sorry, I could not get an answer right now.**\n\n${String(e?.message ?? e)
+          .split('\n')
+          .map((l) => '- ' + l)
+          .join('\n')}\n\nTips: wait a minute and try again, or add a second free key (Groq or OpenRouter) in Settings so the app can switch automatically.`;
+    }
+  } finally {
+    controller = null;
+    setBusy(false);
+  }
+
+  current.messages.push(answer);
+  node.replaceWith(messageNode(answer));
+  messagesEl().scrollTop = messagesEl().scrollHeight;
+  await persist();
+}
+
+// ---------------- Layout helpers ----------------
+function autoGrow() {
+  const t = $<HTMLTextAreaElement>('input');
+  t.style.height = 'auto';
+  t.style.height = Math.min(t.scrollHeight, 180) + 'px';
+}
+
+function openDrawer() {
+  document.body.classList.add('drawer-open');
+}
+function closeDrawer() {
+  document.body.classList.remove('drawer-open');
+}
+
+function openSettings() {
+  closeDrawer();
+  $('settings').hidden = false;
+  $('app').hidden = true;
+  renderSettings($('settings-body'), { onLock: lockApp, onClearChats: clearChats });
+}
+function closeSettings() {
+  $('settings').hidden = true;
+  $('app').hidden = false;
+  renderMessages();
+}
+
+async function clearChats() {
+  chats = [];
+  current = newChat();
+  await saveChats(chats);
+  renderAll();
+}
+
+function startNewChat() {
+  if (controller) return;
+  current = newChat();
+  renderAll();
+  closeDrawer();
+  $<HTMLTextAreaElement>('input').focus();
+}
+
+let started = false;
+async function startApp() {
+  $('app').hidden = false;
+  if (started) return;
+  started = true;
+  chats = await loadChats();
+  renderAll();
+
+  const input = $<HTMLTextAreaElement>('input');
+  input.addEventListener('input', autoGrow);
+  input.addEventListener('keydown', (e) => {
+    // Enter sends on a computer; on a phone the Enter key makes a new line.
+    if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) {
+      e.preventDefault();
+      send(input.value);
+    }
+  });
+  $('composer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    send(input.value);
+  });
+  $('stop').addEventListener('click', () => controller?.abort());
+  $('new-chat').addEventListener('click', startNewChat);
+  $('new-chat-2').addEventListener('click', startNewChat);
+  $('menu').addEventListener('click', openDrawer);
+  $('scrim').addEventListener('click', closeDrawer);
+  $('open-settings').addEventListener('click', openSettings);
+  $('open-settings-2').addEventListener('click', openSettings);
+  $('close-settings').addEventListener('click', closeSettings);
+}
+
+// ---------------- Boot ----------------
+if (localStorage.getItem(UNLOCK_KEY) === PASSCODE_HASH) startApp();
+else showLock();

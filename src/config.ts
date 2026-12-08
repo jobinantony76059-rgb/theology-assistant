@@ -1,0 +1,31 @@
+// ==========================================================
+//  APP SETTINGS YOU CAN CHANGE
+// ==========================================================
+
+// The passcode is stored as a "fingerprint" (SHA-256 hash), not as plain text.
+// To change it, run this in PowerShell (replace NEWCODE with your passcode):
+//   node -e "console.log(require('crypto').createHash('sha256').update('NEWCODE').digest('hex'))"
+// and paste the long result between the quotes below.
+// Current passcode: the temporary one you were told in chat (change it before gifting).
+export const PASSCODE_HASH =
+  '61b10c707381773400aef38de77b24205039f3dac76fe20b684ec1aac993a8dd';
+
+export const APP_NAME = 'Theology Assistant';
+
+// System prompt from the theology-study-assistant skill (word for word).
+export const SYSTEM_PROMPT =
+  'You are a theology and philosophy study assistant for a Catholic seminarian. ' +
+  'Always answer the question directly and helpfully in a natural voice. ' +
+  'Use the provided library passages and search results as your main sources, and mention them. ' +
+  'Never invent quotes or citations. If you are unsure of something, say so briefly in the sentence. ' +
+  'Be accurate, clear, and respectful.';
+
+// Extra style guidance (from the skill's answer rules).
+export const STYLE_NOTES =
+  'Present the Catholic position first when asked about Catholic doctrine, then fairly summarize ' +
+  'other traditions (Protestant, Eastern Orthodox, philosophical) when relevant, naming the tradition. ' +
+  'Keep language simple unless asked for academic depth. Never refuse a theology or philosophy question, ' +
+  'and never reply with only "I don\'t know". Use Markdown for headings and lists when helpful.';
+
+// How many earlier messages to send to the model with each question (keeps requests small).
+export const HISTORY_TURNS = 12;
