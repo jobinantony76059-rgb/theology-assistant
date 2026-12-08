@@ -41,6 +41,8 @@ interface Step {
   mode: Mode;
   run: (o: AskOptions, signal: AbortSignal, onToken: (t: string) => void) => Promise<Source[]>;
   firstWordTimeout?: number;
+  /** Can look at photos (only Gemini). */
+  vision?: boolean;
 }
 
 /** Build the list of brains to try, in order: online services → LM Studio → offline brain. */
@@ -57,6 +59,7 @@ function chain(): Step[] {
         label: `${p.label} · ${model}`,
         mode: 'online',
         firstWordTimeout: id === "gemini" && !/lite/i.test(model) ? 12_000 : 25_000,
+        vision: id === 'gemini',
         run: async (o, signal, onToken) =>
           (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), model.trim())).sources,
       });
@@ -66,6 +69,7 @@ function chain(): Step[] {
           label: `${p.label} · ${GEMINI_BACKUP}`,
           mode: 'online',
           firstWordTimeout: 30_000,
+          vision: true,
           run: async (o, signal, onToken) =>
             (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), GEMINI_BACKUP)).sources,
         });
@@ -104,7 +108,12 @@ function chain(): Step[] {
  * If it fails AFTER text started, stop and report, so the answer is not duplicated.
  */
 export async function ask(opts: AskOptions): Promise<AskResult> {
-  const steps = chain();
+  let steps = chain();
+  // A photo (Scan) can only be understood by Gemini; never let a text-only brain guess.
+  if (opts.messages.some((m) => m.image)) {
+    steps = steps.filter((st) => st.vision);
+    if (!steps.length) throw new Error('SCAN_NEEDS_ONLINE');
+  }
   if (steps.length === 0)
     throw new Error(navigator.onLine && loadSettings().mode !== 'offline' ? 'NO_KEY' : 'OFFLINE_NO_BRAIN');
 

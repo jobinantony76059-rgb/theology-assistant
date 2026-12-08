@@ -17,7 +17,7 @@ export const gemini: Provider = {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
+        parts: m.image ? [{ inline_data: { mime_type: m.image.mime, data: m.image.data } }, { text: m.content }] : [{ text: m.content }],
       })),
     };
     // Google Search grounding: lets Gemini search the internet for the answer.

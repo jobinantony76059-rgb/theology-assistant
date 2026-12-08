@@ -449,7 +449,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
   transition: background 0.15s var(--ease), transform 0.2s var(--ease);
 }
 .tools-btn:hover { background: var(--surface); }
-.sheet-open .tools-btn { transform: rotate(45deg); }
+.sheet-open #tools-btn { transform: rotate(45deg); }
 
 .sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; }
 .sheet[hidden] { display: none; }
@@ -597,3 +597,36 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 .intro-glow { top: -38px; left: 50%; margin-left: -70px; }
 .intro-hello { animation-delay: 1s; }
 @media (prefers-reduced-motion: reduce) { .intro .wm-stroke { stroke-dashoffset: 0; } }
+
+/* ---------- PDF maker ---------- */
+.act-btn.add-pdf { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; font-size: 0.8rem; }
+.act-btn.add-pdf:disabled { opacity: 0.7; cursor: default; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--text-2); cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: #fff; }
+.part-list { display: flex; flex-direction: column; gap: 8px; }
+.part-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+  animation: rise 0.3s var(--ease) both;
+}
+.part-n {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--white); color: var(--black); font-size: 0.78rem; font-weight: 700;
+}
+.part-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.part-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-head {
+  width: 100%; background: transparent; border: 0; border-bottom: 1px dashed var(--border-strong);
+  color: var(--text); font: inherit; font-weight: 600; padding: 2px 0;
+}
+.part-head:focus { outline: none; border-bottom-color: var(--white); }
+.part-btns { display: flex; flex: none; }
+.part-btns .icon-btn { width: 34px; height: 34px; }
+.part-btns .icon-btn:disabled { opacity: 0.25; pointer-events: none; }
+
+/* ---------- Scan ---------- */
+.scan-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
+.scan-pick .btn { justify-content: center; min-height: 48px; cursor: pointer; }
+.scan-preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.msg-thumb { display: block; max-width: 220px; max-height: 220px; border-radius: 14px; margin: 2px 0 8px auto; object-fit: cover; }
+.tool-form { grid-template-columns: minmax(0, 1fr); }

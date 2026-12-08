@@ -1,3 +1,4 @@
+import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -10,6 +11,7 @@ import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
 import { fillLogos } from './logo';
+import { addPart } from './tools/pdf';
 import { initTools, openTools, closeTools, toolsOpen, type SendOptions } from './tools/tools-view';
 import { searchBooks } from './tools/books';
 import type { Passage } from './library/library';
@@ -117,8 +119,16 @@ function messageNode(m: StoredMessage): HTMLElement {
   wrap.className = `msg ${m.role}${m.error ? ' error-msg' : ''}`;
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-  if (m.role === 'user') bubble.textContent = m.display ?? m.content;
-  else bubble.innerHTML = md(m.content);
+  if (m.role === 'user') {
+    bubble.textContent = m.display ?? m.content;
+    if (m.thumb?.startsWith('data:image/')) {
+      const img = document.createElement('img');
+      img.className = 'msg-thumb';
+      img.src = m.thumb;
+      img.alt = 'Scanned photo';
+      bubble.prepend(img);
+    }
+  } else bubble.innerHTML = md(m.content);
   wrap.appendChild(bubble);
   if (m.role === 'assistant') wrap.appendChild(metaNode(m));
   return wrap;
@@ -197,6 +207,20 @@ function metaNode(m: StoredMessage): HTMLElement {
       setTimeout(() => (copy.innerHTML = icons.copy), 1500);
     };
     row.prepend(copy);
+    const add = document.createElement('button');
+    add.className = 'act-btn add-pdf';
+    add.title = 'Add this answer to your PDF assignment';
+    add.innerHTML = `${icons.filePlus}<span>Add to PDF</span>`;
+    add.onclick = async () => {
+      const i = current.messages.indexOf(m);
+      const q = i > 0 ? current.messages[i - 1] : undefined;
+      const heading = (q?.display ?? q?.content ?? '').split('\n')[0].replace(/^📷\s*/, '');
+      const n = await addPart(heading, m.content);
+      add.innerHTML = `${icons.check}<span>Added</span>`;
+      add.disabled = true;
+      toast(`Added to your PDF (${n} part${n > 1 ? 's' : ''}). Open Tools → PDF maker to make it.`);
+    };
+    copy.after(add);
   }
   meta.appendChild(row);
   if (m.followups?.length) {
@@ -375,6 +399,7 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   if (current.messages.length === 0) current.title = shown.length > 48 ? shown.slice(0, 48) + '…' : shown;
   const userMsg: StoredMessage = { role: 'user', content: text };
   if (opts.display) userMsg.display = opts.display;
+  if (opts.image) userMsg.thumb = opts.image.thumb;
   current.messages.push(userMsg);
   if (current.messages.length === 1) messagesEl().innerHTML = '';
   const userNode = messageNode(userMsg);
@@ -408,11 +433,13 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   }
   // Older tool requests are sent in their short form, so long pasted texts are not repeated every turn.
   const recent = clean.slice(-HISTORY_TURNS);
-  const history = recent.map((m, i) => ({
+  const history: ChatMessage[] = recent.map((m, i) => ({
     role: m.role,
     content: m.role === 'user' && m.display && i < recent.length - 1 ? m.display : m.content,
   }));
   if (history[0]?.role === 'assistant') history.shift();
+  // A scanned photo goes only with this question (it is not saved or sent again later).
+  if (opts.image) history[history.length - 1] = { ...history[history.length - 1], image: { mime: opts.image.mime, data: opts.image.data } };
   // Small local models (LM Studio / offline) get a shorter request: 4 turns and 2 passages.
   const compact = history.slice(-4);
   if (compact[0]?.role === 'assistant') compact.shift();
@@ -434,7 +461,7 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
       passages = [...passages, ...mine, ...lib].slice(0, 5);
     }
     if (passages.length) {
-      history[history.length - 1] = { role: 'user', content: text + passagesPrompt(passages) };
+      history[history.length - 1] = { ...history[history.length - 1], content: text + passagesPrompt(passages) };
       compact[compact.length - 1] = { role: 'user', content: compactText + passagesPrompt(passages.slice(0, 2)) };
       answer.library = passages.map((p, i) => ({
         n: i + 1, author: p.author, work: p.work, section: p.section,
@@ -513,6 +540,11 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
       answer.content += answer.content ? '\n\n*(stopped)*' : '*(stopped)*';
     } else if (e?.message === 'NO_KEY') {
       answer.content = 'Please add a free API key in Settings first.';
+      answer.error = true;
+    } else if (e?.message === 'SCAN_NEEDS_ONLINE') {
+      answer.content =
+        '**Scan needs the internet and a Gemini key.** The offline brain cannot see pictures. ' +
+        'Connect to the internet, tap the **Offline** badge at the top to switch to Online, and try again.';
       answer.error = true;
     } else if (e?.message === 'OFFLINE_NO_BRAIN') {
       answer.content =
@@ -692,6 +724,7 @@ async function startApp() {
   $('close-settings').addEventListener('click', closeSettings);
   initTools({ send: (t, o) => send(t, o), busy: () => !!controller });
   $('tools-btn').addEventListener('click', () => openTools());
+  $('scan-btn').addEventListener('click', () => openTools('scan'));
 }
 
 // ---------------- Opening animation ----------------

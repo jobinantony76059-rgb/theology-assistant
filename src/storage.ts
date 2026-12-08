@@ -25,6 +25,8 @@ export interface StoredMessage {
   error?: boolean;
   /** Suggested next questions (shown as buttons under the answer). */
   followups?: string[];
+  /** Small picture of a scanned photo, shown in the chat. */
+  thumb?: string;
 }
 
 export interface Chat {

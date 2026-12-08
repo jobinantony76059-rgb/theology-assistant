@@ -31,12 +31,18 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}'],
-        globIgnores: ['library/**', 'assets/pdf-*.js', 'assets/mammoth*.js'],
+        globIgnores: ['library/**', 'assets/pdf*.js', 'assets/mammoth*.js'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/library\//],
         runtimeCaching: [
           {
-            // PDF and Word readers: only downloaded when the user adds a file.
+            // Fonts for the PDF maker: only downloaded when the first PDF is made.
+            urlPattern: /\/fonts\/[^/]+\.ttf$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdf-fonts', expiration: { maxEntries: 8 } },
+          },
+          {
+            // PDF reader/maker and Word reader: only downloaded when they are used.
             urlPattern: /\/assets\/(pdf|mammoth)[^/]*\.m?js$/,
             handler: 'CacheFirst',
             options: { cacheName: 'file-readers', expiration: { maxEntries: 8 } },

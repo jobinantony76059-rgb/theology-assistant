@@ -1,6 +1,8 @@
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** A photo sent with this message (Scan). Only Gemini reads it. */
+  image?: { mime: string; data: string };
 }
 
 export interface Source {
