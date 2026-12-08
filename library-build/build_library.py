@@ -662,6 +662,58 @@ def build_more() -> list[dict]:
     return out
 
 
+# ----------------------------------------------------------------- 7. Church documents (Magisterium guide)
+def build_magisterium() -> list[dict]:
+    """One passage per Church document: what it is, when, a short summary in our own words, and the vatican.va link.
+    (The documents' full texts are copyrighted, so only this guide is included.)"""
+    docs = json.loads((ROOT / "magisterium.json").read_text(encoding="utf-8"))
+    notes_file = json.loads((ROOT / "magisterium-notes.json").read_text(encoding="utf-8"))
+    notes: dict[str, str] = notes_file["notes"]
+    docs += notes_file["extra"]
+    chunks = []
+    seen = set()
+    for d in docs:
+        title = re.sub(r'^["“”]+|["“”]+(?=:|$)', "", d["title"]).replace('"', "").strip()
+        title = re.sub(r"^(Encyclical Letter of His Holiness [\w ]+? (?=[A-Z][a-z]+ [A-Za-z]+$)|Apostolic Exhortation )", "", title)
+        title = re.sub(r" of the Holy Father .*$", "", title)
+        if d["author"] == "Second Vatican Council":
+            title = " ".join(w.capitalize() for w in title.split())
+        if d.get("subtitle") and re.search(r"(the|of|in|and|to)$", d["subtitle"]):
+            d["subtitle"] = ""
+        short = re.split(r"[:(]", title)[0].strip()
+        if d["url"] in seen:
+            continue
+        seen.add(d["url"])
+        low = short.lower().replace("’", "'")
+        note = notes.get(d.get("key", "")) or next((v for k, v in notes.items() if not k.startswith("_") and low.startswith(k)), "")
+        sub = d.get("subtitle") or ""
+        if re.match(r"^of (the holy father|his holiness|pope)", sub, re.I) or len(sub) < 6:
+            sub = ""
+        head = f"{title} — {d['type']} of {d['author']} ({d['date']})."
+        body = note or (
+            f"{sub[:1].upper() + sub[1:]}. " if sub else ""
+        ) + (
+            "" if note else f"An official document of the Catholic Church's teaching (Magisterium) issued by {d['author']}. "
+            "Read the full text on the Vatican website for its exact words and paragraph numbers."
+        )
+        text = f"{head} {body}".strip()
+        chunks.append({
+            "author": d["author"], "work": short, "tradition": "Magisterium",
+            "section": f"{d['type']}, {d['date']}", "url": d["url"], "text": text,
+        })
+    return chunks
+
+
+def build_doctrines() -> list[dict]:
+    """Doctrine guide: each core teaching with where the Church teaches it (Catechism paragraphs, councils, documents)."""
+    items = json.loads((ROOT / "doctrines.json").read_text(encoding="utf-8"))
+    return [{
+        "author": "Theo AI study guide", "work": "Doctrine guide: what the Church teaches and where",
+        "tradition": "Magisterium", "section": it["d"], "url": "https://www.vatican.va/archive/ENG0015/_INDEX.HTM",
+        "text": f"Doctrine: {it['d']}. What the Church teaches: {it['t']} Where it is taught: {it['s']}",
+    } for it in items]
+
+
 # ----------------------------------------------------------------- main
 SOURCES = [
     ("Douay-Rheims Bible", build_bible),
@@ -669,6 +721,8 @@ SOURCES = [
     ("Catena Aurea on Matthew", build_catena),
     ("Confessions of Augustine", build_confessions),
     ("Apostolic Fathers", build_apostolic_fathers),
+    ("Church documents (Vatican II, encyclicals, exhortations)", build_magisterium),
+    ("Doctrine guide", build_doctrines),
     ("More books: Summa III, City of God, spiritual classics, philosophy, world religions, Syriac Fathers", build_more),
 ]
 

@@ -31,6 +31,12 @@ const tests = [
   ['Augustine City of God two cities earthly heavenly', (p) => p.w.startsWith('The City of God')],
   ['sacrament of baptism matter and form', (p) => /ST III/.test(p.s) || /Baltimore/.test(p.w)],
   ['Plato allegory of the cave', (p) => p.w.startsWith('The Republic')],
+  ['What does the Church teach about artificial intelligence?', (p) => /Magnifica|Antiqua/.test(p.w)],
+  ['Immaculate Conception of Mary dogma', (p) => /Ineffabilis/.test(p.w) || p.s === "Mary's Immaculate Conception"],
+  ['What does Lumen Gentium teach?', (p) => p.w === 'Lumen Gentium'],
+  ['Where does the Church teach the real presence in the Eucharist?', (p) => p.t === 'Magisterium' || /ST III/.test(p.s)],
+  ['priestly formation seminary', (p) => /Pastores|Optatam|Priestly Vocation|Holy Orders/.test(p.w + p.s)],
+  ['Syro-Malabar Eastern Catholic Churches', (p) => p.t === 'Magisterium'],
 ];
 
 // "Mainly Christianity": ordinary questions must not bring up other religions' books.

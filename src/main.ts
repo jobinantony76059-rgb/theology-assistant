@@ -249,6 +249,8 @@ const TOPICS: { name: string; qs: string[] }[] = [
   { name: 'Doctrine', qs: ['Explain the Trinity in simple words.', 'What is transubstantiation?', 'What is the difference between dogma and doctrine?'] },
   { name: 'Scripture', qs: ['Explain the parable of the Prodigal Son (Luke 15).', 'What does John 1:1 mean by “the Word”?', 'How do Catholics read Genesis 1–3?'] },
   { name: 'Church Fathers', qs: ['What does St Augustine teach about grace?', 'Who was St Ignatius of Antioch and what did he write?', 'What did the Fathers say about Peter as the rock?'] },
+  { name: 'Church documents', qs: ['What does Vatican II teach about the Church (Lumen Gentium)?', 'Summarise Laudato Si’ and Fratelli Tutti.', 'What does Pastores Dabo Vobis say about priestly formation?'] },
+  { name: 'Church today', qs: ['What does the Church say about artificial intelligence?', 'What is synodality and why does it matter today?', 'What are the biggest challenges young Catholics face today?'] },
   { name: 'Eastern Fathers', qs: ['Who was St Ephrem the Syrian and what did he teach?', 'What is special about Syriac Christianity?', 'Explain the Syro-Malabar liturgy in simple words.'] },
   { name: 'Philosophy', qs: ['What are Aquinas’s five ways?', 'Explain Plato’s allegory of the cave.', 'What is virtue according to Aristotle?'] },
   { name: 'World religions', qs: ['What does the Bhagavad Gita teach about duty?', 'What does the Quran say about Jesus and Mary?', 'Compare Buddhist and Christian ideas of suffering.'] },
@@ -487,7 +489,9 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   }
   // Small offline models copy old-fashioned library text instead of answering, so they only get a passage
   // when a tool chose it on purpose (for example the reading for a homily).
-  const top = opts.passages?.length ? answer.library?.[0] : undefined;
+  // Church-document summaries are written in plain modern English, so they help the small model too.
+  const first = answer.library?.[0];
+  const top = opts.passages?.length || first?.tradition === 'Magisterium' ? first : undefined;
   offlineMessages.push({
     role: 'user',
     content:

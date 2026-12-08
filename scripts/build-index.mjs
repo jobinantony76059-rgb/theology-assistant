@@ -62,6 +62,16 @@ writeFileSync(
   }),
 );
 
+// Source Library: one row per book or Church document (title, author, kind, date, link).
+const sources = new Map();
+for (const c of chunks) {
+  const key = `${c.author}|${c.work}`;
+  if (!sources.has(key))
+    sources.set(key, { w: c.work, a: c.author, t: c.tradition, s: c.tradition === 'Magisterium' ? c.section : '', u: c.url, n: 0 });
+  sources.get(key).n++;
+}
+writeFileSync(`${OUT}/sources.json`, JSON.stringify([...sources.values()]));
+
 const mb = (n) => (n / 1048576).toFixed(2) + ' MB';
 const shardTotal = chunks.reduce((n, c) => n + c.text.length, 0);
 console.log(`passages: ${chunks.length}`);

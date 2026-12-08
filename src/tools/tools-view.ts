@@ -5,6 +5,7 @@ import { ACCEPT, addBook, bookText, deleteBook, getBook, listBooks, type BookMet
 import { findReading } from './bible';
 import { loadAssignment, saveAssignment, makePdf, savePdf, type Assignment } from './pdf';
 import { shrinkImage, SCAN_PROMPT, type ScanImage } from './scan';
+import { LIBRARY_BASE } from '../library/library';
 import { AUDIENCES, COMPACT_MAX, FULL_MAX, MINUTES, STYLES, homilyPrompt, summaryPrompt, tonePrompt } from './prompts';
 
 export interface SendOptions {
@@ -21,7 +22,7 @@ export interface SendOptions {
 }
 type Send = (text: string, opts: SendOptions) => void;
 
-type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan';
+type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources';
 const TITLES: Record<View, string> = {
   home: 'Tools',
   homily: 'Homily builder',
@@ -30,6 +31,7 @@ const TITLES: Record<View, string> = {
   files: 'My files',
   pdf: 'PDF maker',
   scan: 'Scan',
+  sources: 'Source library',
 };
 
 let sendFn: Send;
@@ -87,7 +89,7 @@ function show(view: View) {
   $('#sheet-back').hidden = view === 'home';
   const body = $('#sheet-body');
   body.className = `sheet-body view-${view}`;
-  ({ home, homily, summary, tone, files, pdf, scan })[view](body);
+  ({ home, homily, summary, tone, files, pdf, scan, sources })[view](body);
   body.scrollTop = 0;
 }
 
@@ -103,6 +105,7 @@ function home(body: HTMLElement) {
     ['homily', 'cross', 'Homily builder', 'From a reading: 5, 8 or 10 minutes, for any audience'],
     ['summary', 'list', 'Summarize', 'Thesis, key points, terms and questions'],
     ['tone', 'wand', 'Writing & tone', 'Formal, casual, concise, persuasive, or fix grammar'],
+    ['sources', 'book', 'Source library', 'Browse Church documents, the Bible, Fathers and books in the app'],
     ['scan', 'camera', 'Scan', 'Photo of a church object, icon, vestment or symbol: what is it?'],
     ['pdf', 'pdf', 'PDF maker', 'Put answers together into an assignment PDF'],
     ['files', 'file', 'My files', 'Add PDF, Word or text files to ask about them'],
@@ -465,3 +468,80 @@ function scan(body: HTMLElement) {
     });
   };
 }
+
+// ---------------- Source library ----------------
+interface SourceRow { w: string; a: string; t: string; s: string; u: string; n: number }
+let sourceRows: SourceRow[] | null = null;
+const GROUPS: [string, string, (r: SourceRow) => boolean][] = [
+  ['all', 'All', () => true],
+  ['church', 'Church documents', (r) => r.t === 'Magisterium'],
+  ['bible', 'Bible & Aquinas', (r) => r.t === 'Catholic' && /Bible|Summa|Catena/.test(r.w)],
+  ['fathers', 'Fathers', (r) => /Fathers/.test(r.t)],
+  ['spirit', 'Spiritual classics', (r) => r.t === 'Catholic' && !/Bible|Summa|Catena/.test(r.w)],
+  ['philo', 'Philosophy', (r) => r.t === 'Philosophy'],
+  ['rel', 'World religions', (r) => ['Hinduism', 'Buddhism', 'Taoism', 'Confucianism', 'Islam'].includes(r.t)],
+];
+let sourceGroup = 'all';
+
+async function sources(body: HTMLElement) {
+  body.innerHTML = `
+    <label class="field">Search by title, author or type
+      <input id="src-q" type="search" placeholder="e.g. Lumen Gentium, John Paul II, encyclical, Ephrem…" /></label>
+    <div class="seg src-groups" role="radiogroup">${GROUPS.map(
+      ([k, label]) => `<button type="button" role="radio" aria-checked="${k === sourceGroup}" data-g="${k}">${label}</button>`,
+    ).join('')}</div>
+    <p class="small muted" id="src-count" role="status">Loading…</p>
+    <div class="src-list" id="src-list"></div>`;
+  try {
+    sourceRows ??= (await (await fetch(`${LIBRARY_BASE}sources.json`)).json()) as SourceRow[];
+  } catch {
+    $('#src-count', body).textContent = 'Could not load the source list.';
+    return;
+  }
+  const list = $('#src-list', body);
+  const input = $<HTMLInputElement>('#src-q', body);
+  const render = () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const test = GROUPS.find(([k]) => k === sourceGroup)![2];
+    const rows = sourceRows!
+      .filter(test)
+      .filter((r) => {
+        const hay = `${r.w} ${r.a} ${r.s} ${r.t}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .sort((x, y) => (x.t === 'Magisterium' && y.t === 'Magisterium' ? yearOf(y) - yearOf(x) : 0));
+    $('#src-count', body).textContent = `${rows.length} source${rows.length === 1 ? '' : 's'}`;
+    list.innerHTML = rows
+      .slice(0, 150)
+      .map(
+        (r, i) => `<div class="src-row">
+          <span class="src-txt"><b>${esc(r.w)}</b>
+            <span class="small muted">${esc(r.a)}${r.s ? ' · ' + esc(r.s) : ''}${r.t !== 'Magisterium' ? ' · ' + esc(r.t) + ' · ' + r.n + ' passages' : ''}</span></span>
+          <span class="src-btns">
+            <button type="button" class="btn sm" data-ask="${i}">Ask</button>
+            ${r.u ? `<a class="icon-btn" href="${esc(r.u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(r.w)}">${icons.external}</a>` : ''}
+          </span></div>`,
+      )
+      .join('');
+    list.querySelectorAll<HTMLButtonElement>('[data-ask]').forEach((b) => {
+      const r = rows[Number(b.dataset.ask)];
+      b.onclick = () => {
+        const q = r.t === 'Magisterium'
+          ? `Explain the main teaching of “${r.w}” (${r.a}${r.s ? ', ' + r.s : ''}) and why it matters for a seminarian today.`
+          : `Give me an overview of “${r.w}” by ${r.a}: its main ideas and why it matters for a Catholic seminarian.`;
+        submit(q, { searchText: `${r.w} ${r.a}` });
+      };
+    });
+  };
+  input.oninput = render;
+  body.querySelectorAll<HTMLButtonElement>('.src-groups button').forEach(
+    (b) =>
+      (b.onclick = () => {
+        sourceGroup = b.dataset.g!;
+        body.querySelectorAll('.src-groups button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        render();
+      }),
+  );
+  render();
+}
+const yearOf = (r: SourceRow) => Number(r.s.match(/(\d{4})(?!.*\d{4})/)?.[1] ?? 0);
