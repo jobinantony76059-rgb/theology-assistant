@@ -65,6 +65,23 @@ npm run test:library
 The scripts are in `library-build/` and `scripts/`. Downloads are cached in `library-build/raw/` (not uploaded to GitHub).
 Only put public-domain or openly licensed texts in this public repository.
 
+## Three AI brains (automatic switching)
+The app tries them in this order and uses the first one that answers. A badge at the top shows which one is active.
+1. **Online** (best): Gemini, Groq or OpenRouter with free keys. Needs internet.
+2. **LM Studio** (laptop only, no limits): the free LM Studio program runs a model on the laptop. Turn it on in Settings.
+   In LM Studio: download a small model (for example Qwen2.5 3B Instruct), open the Developer tab, load the model,
+   turn on **Enable CORS** and press **Start server**. Then tap **Check connection** in the app's Settings.
+   If Chrome asks to allow access to devices on your local network, tap Allow. (Not yet tested on a real LM Studio setup.)
+3. **Offline brain** (built in, no internet, no key): in Settings, download it once on Wi-Fi.
+   - Small: 491 MB, good for phones
+   - Standard: 1.1 GB, better, for laptops
+   - Tiny: 105 MB, only for testing
+
+   It runs on the device's processor. "Try the graphics chip" can be faster on some devices; if it fails, the app switches
+   back by itself. Answers are simpler and less accurate than online, so check facts.
+
+Nothing is sent anywhere when LM Studio or the offline brain answers.
+
 ## Free API keys
 - Gemini: https://aistudio.google.com/apikey
 - Groq: https://console.groq.com/keys

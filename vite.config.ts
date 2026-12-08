@@ -34,6 +34,12 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/library\//],
         runtimeCaching: [
           {
+            // The offline brain's engine: saved the first time it is used.
+            urlPattern: /\/assets\/.*\.wasm$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'offline-engine', expiration: { maxEntries: 3 } },
+          },
+          {
             // Library files have a version in their address, so a saved copy is always right.
             urlPattern: /\/library\/(index\.json|refs\.json|shards\/)/,
             handler: 'CacheFirst',

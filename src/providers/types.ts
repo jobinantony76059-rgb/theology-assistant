@@ -25,11 +25,12 @@ export class RetryableError extends Error {}
 export interface Provider {
   id: ProviderId;
   label: string;
-  stream(req: StreamRequest, key: string, model: string): Promise<StreamResult>;
-  listModels(key: string): Promise<string[]>;
+  stream(req: StreamRequest, key: string, model: string, url?: string): Promise<StreamResult>;
+  listModels(key: string, url?: string): Promise<string[]>;
 }
 
-export type ProviderId = 'gemini' | 'groq' | 'openrouter';
+export type CloudId = 'gemini' | 'groq' | 'openrouter';
+export type ProviderId = CloudId | 'lmstudio';
 
 /** Read a Server-Sent-Events stream and call onData for each "data:" line. */
 export async function readSSE(res: Response, onData: (data: string) => void): Promise<void> {

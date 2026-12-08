@@ -2,8 +2,8 @@ import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, HISTORY_TURNS } from './config';
-import { ask } from './providers';
-import { hasAnyKey, loadSettings } from './settings';
+import { ask, type Mode } from './providers';
+import { hasAnyKey, hasBrain, isNativeApp, loadSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
 import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './library/library';
 import { renderSettings } from './settings-view';
@@ -195,7 +195,7 @@ function renderMessages() {
     empty.innerHTML = `
       <img src="icon.svg" alt="" width="52" height="52" class="empty-logo" />
       <h2>What shall we study today?</h2>
-      ${hasAnyKey(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
+      ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="suggestions">${SUGGESTIONS.map((s, i) => `<button class="suggestion" style="--i:${i}"><span>${escapeHtml(s)}</span>${icons.arrowUp}</button>`).join('')}</div>`;
     el.appendChild(empty);
     el.querySelectorAll<HTMLButtonElement>('.suggestion').forEach((b) =>
@@ -262,7 +262,7 @@ function setBusy(busy: boolean) {
 async function send(text: string) {
   text = text.trim();
   if (!text || controller) return;
-  if (!hasAnyKey(loadSettings())) {
+  if (!hasBrain(loadSettings())) {
     openSettings();
     return;
   }
@@ -305,6 +305,9 @@ async function send(text: string) {
   }
   const history = clean.slice(-HISTORY_TURNS).map((m) => ({ role: m.role, content: m.content }));
   if (history[0]?.role === 'assistant') history.shift();
+  // Small local models (LM Studio / offline) get a shorter request: 4 turns and 2 passages.
+  const compact = history.slice(-4);
+  if (compact[0]?.role === 'assistant') compact.shift();
 
   // Search the library first, and add the best passages to the question we send (not to saved history).
   if (libraryState() !== 'ready') {
@@ -315,6 +318,7 @@ async function send(text: string) {
     const passages = await searchLibrary(text);
     if (passages.length) {
       history[history.length - 1] = { role: 'user', content: text + passagesPrompt(passages) };
+      compact[compact.length - 1] = { role: 'user', content: text + passagesPrompt(passages.slice(0, 2)) };
       answer.library = passages.map((p, i) => ({
         n: i + 1, author: p.author, work: p.work, section: p.section,
         tradition: p.tradition, url: p.url, text: p.text, cited: false,
@@ -337,6 +341,7 @@ async function send(text: string) {
     const result = await ask({
       system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}`,
       messages: history,
+      compactMessages: compact,
       signal: controller.signal,
       onToken: (t) => {
         answer.content += t;
@@ -350,11 +355,16 @@ async function send(text: string) {
     });
     answer.sources = result.sources;
     answer.provider = result.providerLabel;
+    setModeBadge(result.mode);
   } catch (e: any) {
     if (e?.name === 'AbortError') {
       answer.content += answer.content ? '\n\n*(stopped)*' : '*(stopped)*';
     } else if (e?.message === 'NO_KEY') {
       answer.content = 'Please add a free API key in Settings first.';
+      answer.error = true;
+    } else if (e?.message === 'OFFLINE_NO_BRAIN') {
+      answer.content =
+        "**You're offline.** To answer without internet, download the offline brain in Settings (once, while online).";
       answer.error = true;
     } else {
       answer.error = !answer.content;
@@ -382,6 +392,22 @@ async function send(text: string) {
   messagesEl().scrollTop = messagesEl().scrollHeight;
   await persist();
 }
+
+// ---------------- Mode badge (Online / LM Studio / Offline) ----------------
+const MODE_TEXT: Record<Mode, string> = { online: 'Online', lmstudio: 'LM Studio', offline: 'Offline brain' };
+function setModeBadge(mode?: Mode) {
+  const s = loadSettings();
+  if (!mode) {
+    if (navigator.onLine && hasAnyKey(s)) mode = 'online';
+    else if (s.lmstudio.enabled && !isNativeApp()) mode = 'lmstudio';
+    else if (s.offline.ready) mode = 'offline';
+  }
+  const b = $('mode-badge');
+  b.textContent = mode ? MODE_TEXT[mode] : navigator.onLine ? 'Not set up' : 'Offline';
+  b.dataset.mode = mode ?? 'none';
+}
+window.addEventListener('online', () => setModeBadge());
+window.addEventListener('offline', () => setModeBadge());
 
 // ---------------- Layout helpers ----------------
 function updateSendState() {
@@ -413,6 +439,7 @@ function closeSettings() {
   $('settings').hidden = true;
   $('app').hidden = false;
   renderMessages();
+  setModeBadge();
 }
 
 async function clearChats() {
@@ -437,6 +464,7 @@ async function startApp() {
   started = true;
   chats = await loadChats();
   renderAll();
+  setModeBadge();
   // Start downloading the library search index quietly in the background.
   setTimeout(() => loadLibrary(), 1500);
 

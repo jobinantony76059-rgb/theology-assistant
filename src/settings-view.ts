@@ -1,10 +1,11 @@
 import { PROVIDERS } from './providers';
-import type { ProviderId } from './providers/types';
+import type { CloudId } from './providers/types';
+import { renderLocalBrains } from './settings-local';
 import { DEFAULTS, loadSettings, saveSettings } from './settings';
 import { getMeta } from './library/library';
 import { icons } from './icons';
 
-const KEY_HELP: Record<ProviderId, { url: string; steps: string }> = {
+const KEY_HELP: Record<CloudId, { url: string; steps: string }> = {
   gemini: {
     url: 'https://aistudio.google.com/apikey',
     steps:
@@ -37,6 +38,8 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
         <div id="providers"></div>
       </section>
 
+      <div id="local-brains"></div>
+
       <section class="card">
         <h2>Library</h2>
         <p class="muted">Before answering, the app searches these public-domain books and shows the passages it used.</p>
@@ -45,9 +48,10 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
 
       <section class="card">
         <h2>Privacy</h2>
-        <p>When you ask a question, it is sent to the online AI service you set up above (for example Google or Groq),
-        so that it can write the answer. Your chats are saved only in this browser on this device.
-        Your API keys never leave this device except to talk to that service.</p>
+        <p><b>Online:</b> your question is sent to the online AI service you set up above (for example Google or Groq)
+        so that it can write the answer. Your API keys never leave this device except to talk to that service.</p>
+        <p><b>LM Studio and the offline brain:</b> nothing is sent anywhere. The answer is made on this device.</p>
+        <p>Your chats are saved only in this browser on this device.</p>
         <p class="muted small">The passcode is a light lock that keeps casual visitors out. It is not strong security.</p>
       </section>
 
@@ -60,6 +64,7 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
       </section>
       <p class="muted small center">Theology Assistant · version 1.0</p>`;
 
+    renderLocalBrains(root.querySelector('#local-brains')!);
     const box = root.querySelector('#providers')!;
     s.order.forEach((id, idx) => {
       const p = PROVIDERS[id];

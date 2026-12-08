@@ -1,13 +1,19 @@
 import { gemini } from './gemini';
-import { groq, openrouter } from './openai';
-import type { ChatMessage, Provider, ProviderId, Source } from './types';
-import { loadSettings } from '../settings';
+import { groq, lmstudio, openrouter } from './openai';
+import type { ChatMessage, CloudId, Provider, Source } from './types';
+import { isNativeApp, loadSettings } from '../settings';
 
-export const PROVIDERS: Record<ProviderId, Provider> = { gemini, groq, openrouter };
+export const PROVIDERS: Record<CloudId, Provider> = { gemini, groq, openrouter };
+export { lmstudio };
+
+export type Mode = 'online' | 'lmstudio' | 'offline';
 
 export interface AskOptions {
   system: string;
+  /** Full request for big online models. */
   messages: ChatMessage[];
+  /** Shorter request (fewer passages and turns) for small local models. */
+  compactMessages: ChatMessage[];
   signal: AbortSignal;
   onToken: (text: string) => void;
   onStatus: (text: string) => void;
@@ -15,47 +21,108 @@ export interface AskOptions {
 
 export interface AskResult {
   providerLabel: string;
+  mode: Mode;
   sources: Source[];
 }
 
+interface Step {
+  label: string;
+  mode: Mode;
+  run: (o: AskOptions, signal: AbortSignal, onToken: (t: string) => void) => Promise<Source[]>;
+  firstWordTimeout?: number;
+}
+
+/** Build the list of brains to try, in order: online services → LM Studio → offline brain. */
+function chain(): Step[] {
+  const s = loadSettings();
+  const steps: Step[] = [];
+  if (navigator.onLine) {
+    for (const id of s.order) {
+      const { key, model } = s.providers[id];
+      if (!key.trim()) continue;
+      const p = PROVIDERS[id];
+      steps.push({
+        label: `${p.label} · ${model}`,
+        mode: 'online',
+        firstWordTimeout: 30_000,
+        run: async (o, signal, onToken) =>
+          (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), model.trim())).sources,
+      });
+    }
+  }
+  if (s.lmstudio.enabled && !isNativeApp()) {
+    steps.push({
+      label: `LM Studio${s.lmstudio.model ? ' · ' + s.lmstudio.model : ''}`,
+      mode: 'lmstudio',
+      firstWordTimeout: 120_000,
+      run: async (o, signal, onToken) => {
+        await lmstudio.stream({ system: o.system, messages: o.compactMessages, signal, onToken }, '', s.lmstudio.model, s.lmstudio.url);
+        return [];
+      },
+    });
+  }
+  if (s.offline.ready) {
+    const key = s.offline.ready;
+    steps.push({
+      label: 'Offline brain',
+      mode: 'offline',
+      run: async (o, signal, onToken) => {
+        const { streamOffline } = await import('../offline/engine');
+        await streamOffline({ system: o.system, messages: o.compactMessages, signal, onToken }, key, o.onStatus);
+        return [];
+      },
+    });
+  }
+  return steps;
+}
+
 /**
- * Try each provider (with a key) in the chosen order.
- * If one fails BEFORE showing any text (limit reached, bad key, busy), move to the next.
+ * Try each brain in order.
+ * If one fails BEFORE showing any text (limit reached, bad key, no internet, too slow), move to the next.
  * If it fails AFTER text started, stop and report, so the answer is not duplicated.
  */
 export async function ask(opts: AskOptions): Promise<AskResult> {
-  const settings = loadSettings();
-  const ready = settings.order.filter((id) => settings.providers[id].key.trim());
-  if (ready.length === 0) throw new Error('NO_KEY');
+  const steps = chain();
+  if (steps.length === 0) throw new Error(navigator.onLine ? 'NO_KEY' : 'OFFLINE_NO_BRAIN');
 
   const problems: string[] = [];
-  for (const id of ready) {
-    const p = PROVIDERS[id];
-    const { key, model } = settings.providers[id];
+  for (const step of steps) {
     let started = false;
-    opts.onStatus(`Asking ${p.label}…`);
+    let timedOut = false;
+    const inner = new AbortController();
+    const onOuterAbort = () => inner.abort();
+    opts.signal.addEventListener('abort', onOuterAbort);
+    const timer = step.firstWordTimeout
+      ? setTimeout(() => {
+          if (!started) {
+            timedOut = true;
+            inner.abort();
+          }
+        }, step.firstWordTimeout)
+      : undefined;
+    if (step.mode !== 'offline') opts.onStatus(`Asking ${step.label.split(' · ')[0]}…`);
     try {
-      const result = await p.stream(
-        {
-          system: opts.system,
-          messages: opts.messages,
-          signal: opts.signal,
-          onToken: (t) => {
-            started = true;
-            opts.onToken(t);
-          },
-        },
-        key.trim(),
-        model.trim(),
-      );
-      if (!started) throw new Error(`${p.label} sent an empty answer.`);
-      return { providerLabel: `${p.label} · ${model}`, sources: result.sources };
+      const sources = await step.run(opts, inner.signal, (t) => {
+        started = true;
+        opts.onToken(t);
+      });
+      if (!started) throw new Error(`${step.label} sent an empty answer.`);
+      return { providerLabel: step.label, mode: step.mode, sources };
     } catch (e: any) {
-      if (e?.name === 'AbortError') throw e;
-      if (started) throw new Error(`${p.label} stopped in the middle of the answer. Please ask again.`);
-      const msg = e instanceof TypeError ? `${p.label}: no internet connection or blocked request.` : String(e?.message ?? e);
+      if (opts.signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+      if (started) throw new Error(`${step.label.split(' · ')[0]} stopped in the middle of the answer. Please ask again.`);
+      let msg = String(e?.message ?? e);
+      if (timedOut) msg = `${step.label.split(' · ')[0]} took too long to answer.`;
+      else if (e instanceof TypeError)
+        msg =
+          step.mode === 'lmstudio'
+            ? 'LM Studio is not reachable. Is it open, with the server started and CORS turned on?'
+            : `${step.label.split(' · ')[0]}: no internet connection or blocked request.`;
       problems.push(msg);
       opts.onStatus(`${msg} Trying the next one…`);
+    } finally {
+      clearTimeout(timer);
+      opts.signal.removeEventListener('abort', onOuterAbort);
     }
   }
   throw new Error(problems.join('\n'));

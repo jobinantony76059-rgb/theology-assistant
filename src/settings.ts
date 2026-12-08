@@ -1,13 +1,19 @@
-import type { ProviderId } from './providers/types';
+import type { CloudId } from './providers/types';
 
 export interface ProviderSettings {
   key: string;
   model: string;
+  url?: string;
 }
 
+export type OfflineModelKey = 'small' | 'standard' | 'tiny';
+
 export interface Settings {
-  order: ProviderId[];
-  providers: Record<ProviderId, ProviderSettings>;
+  /** Order of the online (cloud) services. */
+  order: CloudId[];
+  providers: Record<CloudId, ProviderSettings>;
+  lmstudio: { enabled: boolean; url: string; model: string };
+  offline: { model: OfflineModelKey; ready: OfflineModelKey | ''; gpu: boolean };
 }
 
 // Default models. They can change over time: use "Check key" in Settings to pick from the live list.
@@ -18,25 +24,32 @@ export const DEFAULTS: Settings = {
     groq: { key: '', model: 'llama-3.3-70b-versatile' },
     openrouter: { key: '', model: 'openrouter/free' },
   },
+  lmstudio: { enabled: false, url: 'http://localhost:1234/v1', model: '' },
+  offline: { model: 'small', ready: '', gpu: false },
 };
 
 const STORE = 'ta-settings';
+const CLOUD: CloudId[] = ['gemini', 'groq', 'openrouter'];
 
 /** Settings (including API keys) live only in this browser's localStorage. */
 export function loadSettings(): Settings {
+  const merged = structuredClone(DEFAULTS);
   try {
     const raw = localStorage.getItem(STORE);
-    if (!raw) return structuredClone(DEFAULTS);
+    if (!raw) return merged;
     const s = JSON.parse(raw) as Partial<Settings>;
-    const merged = structuredClone(DEFAULTS);
-    if (Array.isArray(s.order) && s.order.length === 3) merged.order = s.order;
-    for (const id of Object.keys(merged.providers) as ProviderId[]) {
-      Object.assign(merged.providers[id], s.providers?.[id] ?? {});
+    // Keep the saved order, drop unknown names, then add any services that are new in this version.
+    if (Array.isArray(s.order)) {
+      const kept = s.order.filter((id): id is CloudId => CLOUD.includes(id as CloudId));
+      merged.order = [...new Set([...kept, ...CLOUD])];
     }
-    return merged;
+    for (const id of CLOUD) Object.assign(merged.providers[id], s.providers?.[id] ?? {});
+    Object.assign(merged.lmstudio, s.lmstudio ?? {});
+    Object.assign(merged.offline, s.offline ?? {});
   } catch {
-    return structuredClone(DEFAULTS);
+    /* use defaults */
   }
+  return merged;
 }
 
 export function saveSettings(s: Settings): void {
@@ -45,4 +58,14 @@ export function saveSettings(s: Settings): void {
 
 export function hasAnyKey(s: Settings): boolean {
   return s.order.some((id) => s.providers[id].key.trim() !== '');
+}
+
+/** True when the inside of an Android app (where "localhost" means the phone, so LM Studio can't work). */
+export function isNativeApp(): boolean {
+  return !!(window as any).Capacitor?.isNativePlatform?.();
+}
+
+/** Is at least one AI brain set up: an online key, LM Studio, or a downloaded offline model? */
+export function hasBrain(s: Settings): boolean {
+  return hasAnyKey(s) || (s.lmstudio.enabled && !isNativeApp()) || s.offline.ready !== '';
 }
