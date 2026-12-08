@@ -19,6 +19,8 @@ export interface AskOptions {
   /** Very short instruction and request for the offline brain (keeps it fast on phones). */
   offlineSystem: string;
   offlineMessages: ChatMessage[];
+  /** Ask the offline brain for a long piece of writing (assignments, homilies…). */
+  offlineLong?: boolean;
   signal: AbortSignal;
   onToken: (text: string) => void;
   onStatus: (text: string) => void;
@@ -88,7 +90,7 @@ function chain(): Step[] {
       mode: 'offline',
       run: async (o, signal, onToken) => {
         const { streamOffline } = await import('../offline/engine');
-        await streamOffline({ system: o.offlineSystem, messages: o.offlineMessages, signal, onToken, onReplace: o.onReplace }, key, o.onStatus);
+        await streamOffline({ system: o.offlineSystem, messages: o.offlineMessages, long: o.offlineLong, signal, onToken, onReplace: o.onReplace }, key, o.onStatus);
         return [];
       },
     });

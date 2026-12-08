@@ -1,7 +1,7 @@
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { STUDENT, PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, OFFLINE_SYSTEM, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { STUDENT, PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -447,6 +447,8 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 
   // The offline brain gets a very short request (phones read long requests slowly):
   // the previous exchange in brief, the question, and at most one short passage.
+  // Tools (homily, summary…) and questions that ask for an assignment or essay get a long answer.
+  const long = !!opts.compact || wantsLong(text);
   const offlineMessages: { role: 'user' | 'assistant'; content: string }[] = [];
   const prevA = recent.at(-2);
   const prevU = recent.at(-3);
@@ -484,7 +486,8 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
       system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
       messages: history,
       compactMessages: compact,
-      offlineSystem: OFFLINE_SYSTEM,
+      offlineSystem: offlineSystem(long),
+      offlineLong: long,
       offlineMessages,
       signal: controller.signal,
       onToken: (t) => {

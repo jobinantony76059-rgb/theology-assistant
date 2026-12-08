@@ -15,6 +15,8 @@ export interface StreamRequest {
   /** Replace everything written so far (used to remove a repeated part). */
   onReplace?: (text: string) => void;
   signal: AbortSignal;
+  /** Ask for a long piece of writing (the offline brain writes more). */
+  long?: boolean;
 }
 
 export interface StreamResult {

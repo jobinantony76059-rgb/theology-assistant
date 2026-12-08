@@ -53,10 +53,30 @@ export const THEOLOGY_NOTES =
   'briefly. End longer answers with one line suggesting a primary source to read next.';
 
 /** A very short instruction for the small offline brain (long instructions make it slow on phones). */
-export const OFFLINE_SYSTEM =
+const OFFLINE_BASE =
   `You are Theo AI, the Catholic theology study assistant of ${STUDENT.name}, a seminarian. ` +
-  'Answer the question in a short, clear paragraph of 4 to 6 sentences, faithful to Catholic teaching. ' +
-  'The current Pope is Leo XIV. Do not invent quotations. If asked who you are, say: "I am Theo AI, your theology study assistant."';
+  'Be faithful to Catholic teaching. The current Pope is Leo XIV. Never put Bible verses or sayings in quotation marks ' +
+  '(you may misremember them): explain the idea in your own words and name only the book, for example "(see Acts 2)". ' +
+  'Use simple, clear English and Markdown (headings, bullet points). Only when the user asks who you are, say you are Theo AI, his theology study assistant. ';
+
+/** Words that mean the user wants a long piece of writing (an assignment, essay, notes…). */
+const LONG_WORDS =
+  /\b(assignments?|essays?|papers?|notes|report|seminar|homily|homilies|sermon|reflection|speech|talk|article|letter|thesis|dissertation|explain (in )?detail|in detail|detailed|elaborate|write|draft|compose|prepare|summar(y|ize|ise)|outline|project|presentation|\d{3,4}\s*words?)\b/i;
+
+/** True when the question asks for a long piece of writing. */
+export const wantsLong = (text: string) => LONG_WORDS.test(text);
+
+/** Instruction for the offline brain. Normal questions get about 300-400 words; assignments get a full piece. */
+export function offlineSystem(long: boolean): string {
+  return (
+    OFFLINE_BASE +
+    (long
+      ? 'Write a complete, well-organised piece of 700 to 900 words: a title, a short introduction, ' +
+        'three or four sections with headings, and a conclusion. Explain each point fully with examples.'
+      : 'Give a full, helpful answer of about 350 to 450 words: start with a direct answer, then explain ' +
+        'the main points in three or four paragraphs or bullet points, and end with a one-line summary.')
+  );
+}
 
 /** At the end of online answers, the AI suggests follow-up questions in this format (the app shows them as buttons). */
 export const FOLLOWUP_NOTE =

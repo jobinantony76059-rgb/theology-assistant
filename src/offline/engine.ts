@@ -174,7 +174,7 @@ const threads = () => {
 };
 
 /** Phones get a smaller memory window: less memory, faster start. */
-const CTX = () => (isAndroidApp() ? 2048 : 4096);
+const CTX = () => (isAndroidApp() ? 3072 : 4096);
 
 function untilAborted(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {
@@ -214,7 +214,8 @@ export async function streamOffline(req: StreamRequest, key: OfflineModelKey, on
   const run = w.createChatCompletion({
     messages: [{ role: 'system', content: req.system }, ...req.messages],
     stream: true,
-    max_tokens: isAndroidApp() ? 450 : 700,
+    // About 300-400 words for a normal answer, about 900 words for an assignment.
+    max_tokens: req.long ? (isAndroidApp() ? 1500 : 1800) : (isAndroidApp() ? 750 : 900),
     penalty_last_n: 128,
     ...OFFLINE_MODELS[key].sampling,
     ...(OFFLINE_MODELS[key].extra ?? {}),
