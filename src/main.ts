@@ -273,10 +273,18 @@ async function send(text: string) {
   controller = new AbortController();
   setBusy(true);
 
-  const history = current.messages
-    .filter((m) => !m.error)
-    .slice(-HISTORY_TURNS)
-    .map((m) => ({ role: m.role, content: m.content }));
+  // Leave out failed answers AND the question that failed, so user/assistant turns always alternate.
+  const clean: StoredMessage[] = [];
+  for (const m of current.messages) {
+    if (m.error) {
+      if (clean.at(-1)?.role === 'user') clean.pop();
+      continue;
+    }
+    if (m.role === 'user' && clean.at(-1)?.role === 'user') clean.pop();
+    clean.push(m);
+  }
+  const history = clean.slice(-HISTORY_TURNS).map((m) => ({ role: m.role, content: m.content }));
+  if (history[0]?.role === 'assistant') history.shift();
 
   // Search the library first, and add the best passages to the question we send (not to saved history).
   if (libraryState() !== 'ready') {

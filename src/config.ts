@@ -25,7 +25,9 @@ export const STYLE_NOTES =
   'Present the Catholic position first when asked about Catholic doctrine, then fairly summarize ' +
   'other traditions (Protestant, Eastern Orthodox, philosophical) when relevant, naming the tradition. ' +
   'Keep language simple unless asked for academic depth. Never refuse a theology or philosophy question, ' +
-  'and never reply with only "I don\'t know". Use Markdown for headings and lists when helpful.';
+  'and never reply with only "I don\'t know". Use Markdown for headings and lists when helpful. ' +
+  'When the question includes library passages labelled [L1], [L2], etc., and you use one, put its label ' +
+  'in the sentence that uses it, for example "Aquinas argues from motion [L1]." Never make up a label.';
 
 // How many earlier messages to send to the model with each question (keeps requests small).
 export const HISTORY_TURNS = 12;
