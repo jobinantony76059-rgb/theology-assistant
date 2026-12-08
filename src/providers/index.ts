@@ -48,7 +48,7 @@ function chain(): Step[] {
       steps.push({
         label: `${p.label} · ${model}`,
         mode: 'online',
-        firstWordTimeout: 25_000,
+        firstWordTimeout: id === "gemini" && !/lite/i.test(model) ? 12_000 : 25_000,
         run: async (o, signal, onToken) =>
           (await p.stream({ system: o.system, messages: o.messages, signal, onToken }, key.trim(), model.trim())).sources,
       });
