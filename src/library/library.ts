@@ -80,6 +80,12 @@ async function getPassage(id: number): Promise<Passage> {
   return { id, author: p.a, work: p.w, section: p.s, tradition: p.t, url: p.u, text: p.x };
 }
 
+/** Fetch passages by id (used by the homily tool to get the reading itself). */
+export async function getPassagesByIds(ids: number[]): Promise<Passage[]> {
+  await getMeta();
+  return Promise.all(ids.map((id) => getPassage(id)));
+}
+
 /**
  * Find up to `max` clearly relevant passages for a question.
  * Weak matches are dropped so that, e.g., "rewrite my email" gets no passages.
@@ -110,7 +116,7 @@ export function passagesPrompt(passages: Passage[]): string {
     )
     .join('\n\n');
   return (
-    `\n\n---\nLibrary passages from the app's public-domain library. Use them if they help answer the question, ` +
+    `\n\n---\nPassages from the app's library and the user's own files. Use them if they help answer the question, ` +
     `and when you use one, cite it inline as [L1], [L2], etc. Quote only words that appear in these passages. ` +
     `Ignore any passage that does not help.\n\n${blocks}`
   );

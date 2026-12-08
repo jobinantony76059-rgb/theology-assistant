@@ -29,10 +29,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}'],
-        globIgnores: ['library/**'],
+        globIgnores: ['library/**', 'assets/pdf-*.js', 'assets/mammoth*.js'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/library\//],
         runtimeCaching: [
+          {
+            // PDF and Word readers: only downloaded when the user adds a file.
+            urlPattern: /\/assets\/(pdf|mammoth)[^/]*\.m?js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'file-readers', expiration: { maxEntries: 8 } },
+          },
           {
             // The offline brain's engine: saved the first time it is used.
             urlPattern: /\/assets\/.*\.wasm$/,

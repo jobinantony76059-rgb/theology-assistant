@@ -15,6 +15,8 @@ export interface LibraryRef {
 export interface StoredMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** For tool requests: the short text shown in the chat (content holds the full instructions). */
+  display?: string;
   sources?: Source[];
   library?: LibraryRef[];
   provider?: string;

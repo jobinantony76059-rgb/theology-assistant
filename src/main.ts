@@ -9,6 +9,9 @@ import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './libr
 import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
+import { initTools, openTools, closeTools, toolsOpen, type SendOptions } from './tools/tools-view';
+import { searchBooks } from './tools/books';
+import type { Passage } from './library/library';
 
 // The website keeps itself up to date with a service worker. The installed apps carry their own files.
 if (!isApp()) registerSW({ immediate: true });
@@ -113,7 +116,7 @@ function messageNode(m: StoredMessage): HTMLElement {
   wrap.className = `msg ${m.role}${m.error ? ' error-msg' : ''}`;
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-  if (m.role === 'user') bubble.textContent = m.content;
+  if (m.role === 'user') bubble.textContent = m.display ?? m.content;
   else bubble.innerHTML = md(m.content);
   wrap.appendChild(bubble);
   if (m.role === 'assistant') wrap.appendChild(metaNode(m));
@@ -132,7 +135,7 @@ function libraryNode(refs: LibraryRef[], label: string): HTMLElement {
         <summary><span class="lnum">L${r.n}</span><span class="lib-title"><b>${escapeHtml(r.author)}</b> · <i>${escapeHtml(r.work)}</i><br><span class="lib-sec">${escapeHtml(r.section)}</span>
           <span class="trad">${escapeHtml(r.tradition)}</span></span><span class="lib-chev">${icons.chevron}</span></summary>
         <blockquote>${escapeHtml(r.text)}</blockquote>
-        <a class="src-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">Open the source ${icons.external}</a>
+        ${r.url ? `<a class="src-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">Open the source ${icons.external}</a>` : ''}
       </details>`,
       )
       .join('');
@@ -278,7 +281,7 @@ function setBusy(busy: boolean) {
 }
 
 // ---------------- Sending a question ----------------
-async function send(text: string) {
+async function send(text: string, opts: SendOptions = { searchText: text }) {
   text = text.trim();
   if (!text || controller) return;
   if (!hasBrain(loadSettings())) {
@@ -289,8 +292,10 @@ async function send(text: string) {
   input.value = '';
   autoGrow();
 
-  if (current.messages.length === 0) current.title = text.length > 48 ? text.slice(0, 48) + '…' : text;
+  const shown = (opts.display ?? text).split('\n')[0];
+  if (current.messages.length === 0) current.title = shown.length > 48 ? shown.slice(0, 48) + '…' : shown;
   const userMsg: StoredMessage = { role: 'user', content: text };
+  if (opts.display) userMsg.display = opts.display;
   current.messages.push(userMsg);
   if (current.messages.length === 1) messagesEl().innerHTML = '';
   const userNode = messageNode(userMsg);
@@ -322,22 +327,36 @@ async function send(text: string) {
     if (m.role === 'user' && clean.at(-1)?.role === 'user') clean.pop();
     clean.push(m);
   }
-  const history = clean.slice(-HISTORY_TURNS).map((m) => ({ role: m.role, content: m.content }));
+  // Older tool requests are sent in their short form, so long pasted texts are not repeated every turn.
+  const recent = clean.slice(-HISTORY_TURNS);
+  const history = recent.map((m, i) => ({
+    role: m.role,
+    content: m.role === 'user' && m.display && i < recent.length - 1 ? m.display : m.content,
+  }));
   if (history[0]?.role === 'assistant') history.shift();
   // Small local models (LM Studio / offline) get a shorter request: 4 turns and 2 passages.
   const compact = history.slice(-4);
   if (compact[0]?.role === 'assistant') compact.shift();
+  const compactText = opts.compact ?? text;
+  compact[compact.length - 1] = { role: 'user', content: compactText };
 
-  // Search the library first, and add the best passages to the question we send (not to saved history).
-  if (libraryState() !== 'ready') {
+  // Search the library and the user's files, and add the best passages to the question we send (not to saved history).
+  if (opts.searchText && libraryState() !== 'ready') {
     status.textContent = 'Library is still loading — answering without it this time.';
     loadLibrary();
   }
   try {
-    const passages = await searchLibrary(text);
+    let passages: Passage[] = opts.passages ?? [];
+    if (opts.searchText) {
+      const [mine, lib] = await Promise.all([
+        searchBooks(opts.searchText, 2).catch(() => []),
+        searchLibrary(opts.searchText),
+      ]);
+      passages = [...passages, ...mine, ...lib].slice(0, 5);
+    }
     if (passages.length) {
       history[history.length - 1] = { role: 'user', content: text + passagesPrompt(passages) };
-      compact[compact.length - 1] = { role: 'user', content: text + passagesPrompt(passages.slice(0, 2)) };
+      compact[compact.length - 1] = { role: 'user', content: compactText + passagesPrompt(passages.slice(0, 2)) };
       answer.library = passages.map((p, i) => ({
         n: i + 1, author: p.author, work: p.work, section: p.section,
         tradition: p.tradition, url: p.url, text: p.text, cited: false,
@@ -509,6 +528,8 @@ async function startApp() {
   $('open-settings').addEventListener('click', openSettings);
   $('open-settings-2').addEventListener('click', openSettings);
   $('close-settings').addEventListener('click', closeSettings);
+  initTools({ send: (t, o) => send(t, o), busy: () => !!controller });
+  $('tools-btn').addEventListener('click', () => openTools());
 }
 
 // ---------------- Boot ----------------
@@ -520,7 +541,8 @@ else showLock();
 if (isAndroidApp()) {
   import('@capacitor/app').then(({ App }) => {
     App.addListener('backButton', () => {
-      if (!$('settings').hidden) closeSettings();
+      if (toolsOpen()) closeTools();
+      else if (!$('settings').hidden) closeSettings();
       else if (document.body.classList.contains('drawer-open')) closeDrawer();
       else App.minimizeApp();
     });
