@@ -7,3 +7,6 @@ dev-dist/
 *.jks
 *.log
 .DS_Store
+library-build/raw/
+library-build/out/
+__pycache__/

@@ -1,6 +1,7 @@
 import { PROVIDERS } from './providers';
 import type { ProviderId } from './providers/types';
 import { DEFAULTS, loadSettings, saveSettings } from './settings';
+import { getMeta } from './library/library';
 
 const KEY_HELP: Record<ProviderId, { url: string; steps: string }> = {
   gemini: {
@@ -33,6 +34,12 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
         <p class="muted">Paste at least one free key. The app tries them from top to bottom and switches
         automatically if one reaches its free limit. Keys are saved only on this device.</p>
         <div id="providers"></div>
+      </section>
+
+      <section class="card">
+        <h2>Library</h2>
+        <p class="muted">Before answering, the app searches these public-domain books and shows the passages it used.</p>
+        <div id="lib-info" class="small muted">Loading…</div>
       </section>
 
       <section class="card">
@@ -152,6 +159,30 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
       }
     });
     root.querySelector('#lock-now')!.addEventListener('click', handlers.onLock);
+
+    getMeta()
+      .then((m) => {
+        const box = root.querySelector('#lib-info');
+        if (!box) return;
+        const byWork = new Map<string, { author: string; tradition: string; n: number }>();
+        for (const w of m.works) {
+          // group the many Apostolic Fathers letters under one line
+          const key = w.tradition === 'Early Church Fathers' && !w.work.startsWith('Confessions') ? 'The Apostolic Fathers (ANF vol. 1, 1870)' : w.work;
+          const cur = byWork.get(key) ?? { author: key.startsWith('The Apostolic') ? 'Clement, Ignatius, Polycarp and others' : w.author, tradition: w.tradition, n: 0 };
+          cur.n += w.passages;
+          byWork.set(key, cur);
+        }
+        box.innerHTML =
+          '<ul class="lib-list">' +
+          [...byWork.entries()]
+            .map(([work, v]) => `<li><b>${work}</b>: ${v.author} · ${v.tradition} · ${v.n.toLocaleString()} passages</li>`)
+            .join('') +
+          `</ul><p>${m.count.toLocaleString()} passages in total.</p>`;
+      })
+      .catch(() => {
+        const box = root.querySelector('#lib-info');
+        if (box) box.textContent = 'The library could not be loaded (are you offline?).';
+      });
   };
 
   draw();

@@ -1,10 +1,22 @@
 import { get, set } from 'idb-keyval';
 import type { Source } from './providers/types';
 
+export interface LibraryRef {
+  n: number; // the [L#] label given to the AI
+  author: string;
+  work: string;
+  section: string;
+  tradition: string;
+  url: string;
+  text: string;
+  cited: boolean;
+}
+
 export interface StoredMessage {
   role: 'user' | 'assistant';
   content: string;
   sources?: Source[];
+  library?: LibraryRef[];
   provider?: string;
   error?: boolean;
 }

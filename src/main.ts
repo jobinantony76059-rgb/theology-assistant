@@ -4,7 +4,8 @@ import DOMPurify from 'dompurify';
 import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, HISTORY_TURNS } from './config';
 import { ask } from './providers';
 import { hasAnyKey, loadSettings } from './settings';
-import { Chat, StoredMessage, loadChats, newChat, saveChats } from './storage';
+import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
+import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './library/library';
 import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 
@@ -63,7 +64,9 @@ let controller: AbortController | null = null;
 const messagesEl = () => $('messages');
 
 function md(text: string): string {
-  return DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
+  const html = DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
+  // Library citations like [L2] become small badges.
+  return html.replace(/\[L(\d{1,2})\]/g, '<sup class="lref">L$1</sup>');
 }
 
 function escapeHtml(s: string): string {
@@ -92,14 +95,43 @@ function messageNode(m: StoredMessage): HTMLElement {
   return wrap;
 }
 
+function libraryNode(refs: LibraryRef[], label: string): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'library';
+  box.innerHTML =
+    `<span class="sources-label">${label}</span>` +
+    refs
+      .map(
+        (r) => `
+      <details class="lib-item">
+        <summary><span class="lnum">L${r.n}</span> <b>${escapeHtml(r.author)}</b>, <i>${escapeHtml(r.work)}</i>, ${escapeHtml(r.section)}
+          <span class="trad">${escapeHtml(r.tradition)}</span></summary>
+        <blockquote>${escapeHtml(r.text)}</blockquote>
+        <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">Open the source ↗</a>
+      </details>`,
+      )
+      .join('');
+  return box;
+}
+
 function metaNode(m: StoredMessage): HTMLElement {
   const meta = document.createElement('div');
   meta.className = 'meta';
+  const cited = m.library?.filter((r) => r.cited) ?? [];
+  const related = m.library?.filter((r) => !r.cited) ?? [];
+  if (cited.length) meta.appendChild(libraryNode(cited, 'From the library'));
+  if (related.length) {
+    const more = document.createElement('details');
+    more.className = 'more-related';
+    more.innerHTML = `<summary>${related.length} ${cited.length ? 'more ' : ''}related passage${related.length > 1 ? 's' : ''} in the library</summary>`;
+    more.appendChild(libraryNode(related, ''));
+    meta.appendChild(more);
+  }
   if (m.sources?.length) {
     const s = document.createElement('div');
     s.className = 'sources';
     s.innerHTML =
-      '<span class="sources-label">Sources</span>' +
+      '<span class="sources-label">Web sources</span>' +
       m.sources
         .slice(0, 8)
         .map(
@@ -246,6 +278,24 @@ async function send(text: string) {
     .slice(-HISTORY_TURNS)
     .map((m) => ({ role: m.role, content: m.content }));
 
+  // Search the library first, and add the best passages to the question we send (not to saved history).
+  if (libraryState() !== 'ready') {
+    status.textContent = 'Library is still loading — answering without it this time.';
+    loadLibrary();
+  }
+  try {
+    const passages = await searchLibrary(text);
+    if (passages.length) {
+      history[history.length - 1] = { role: 'user', content: text + passagesPrompt(passages) };
+      answer.library = passages.map((p, i) => ({
+        n: i + 1, author: p.author, work: p.work, section: p.section,
+        tradition: p.tradition, url: p.url, text: p.text, cited: false,
+      }));
+    }
+  } catch (e) {
+    console.warn('Library search failed', e);
+  }
+
   let pending = false;
   const paint = () => {
     pending = false;
@@ -291,6 +341,11 @@ async function send(text: string) {
     setBusy(false);
   }
 
+  if (answer.library) {
+    const used = new Set([...answer.content.matchAll(/\[L(\d{1,2})\]/g)].map((m) => Number(m[1])));
+    answer.library.forEach((r) => (r.cited = used.has(r.n)));
+    if (answer.error) answer.library = undefined;
+  }
   current.messages.push(answer);
   node.replaceWith(messageNode(answer));
   messagesEl().scrollTop = messagesEl().scrollHeight;
@@ -345,6 +400,8 @@ async function startApp() {
   started = true;
   chats = await loadChats();
   renderAll();
+  // Start downloading the library search index quietly in the background.
+  setTimeout(() => loadLibrary(), 1500);
 
   const input = $<HTMLTextAreaElement>('input');
   input.addEventListener('input', autoGrow);

@@ -7,12 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "library": "python -I library-build/build_library.py && node scripts/build-index.mjs",
+    "test:library": "node scripts/test-library.mjs"
   },
   "dependencies": {
     "dompurify": "^3.5.1",
     "idb-keyval": "^6.3.0",
-    "marked": "^18.4.1"
+    "marked": "^18.4.1",
+    "minisearch": "^7.2.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

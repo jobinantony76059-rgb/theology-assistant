@@ -29,7 +29,22 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}'],
+        globIgnores: ['library/**'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/library\//],
+        runtimeCaching: [
+          {
+            // Library files have a version in their address, so a saved copy is always right.
+            urlPattern: /\/library\/(index\.json|refs\.json|shards\/)/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'library', expiration: { maxEntries: 150 } },
+          },
+          {
+            urlPattern: /\/library\/meta\.json/,
+            handler: 'NetworkFirst',
+            options: { cacheName: 'library-meta', networkTimeoutSeconds: 4 },
+          },
+        ],
       },
     }),
   ],

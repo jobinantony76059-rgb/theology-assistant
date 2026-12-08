@@ -42,6 +42,29 @@ git commit -m "Update"
 git push
 ```
 
+## The library (Step 2)
+Before answering, the app searches a small library of public-domain books in the browser and gives the best passages
+(5 at most) to the AI. Passages the answer uses are shown under it as **From the library**, with author, work and section.
+You can tap one to read the passage and open the original source.
+
+What's in it (see `sources.csv` for full details and licences):
+- Douay-Rheims Bible (all 73 books), with links to the chapter on New Advent
+- St Thomas Aquinas, *Summa Theologiae*, Part I (Prima Pars), with links to the article on New Advent
+- *Catena Aurea* on St Matthew (Newman's 1864 edition, the Gospel for liturgical Year A). This text comes from old scans, so it has some typos.
+- St Augustine, *Confessions* (Pusey translation)
+- The Apostolic Fathers: Clement, Ignatius, Polycarp, Barnabas, Diognetus, Hermas, Papias (1870 translation)
+
+Size: about 6,300 passages. The search index is about 1.6 MB to download, fetched once in the background and then saved
+on the device. Passage text loads only when needed.
+
+To rebuild it (only needed if you add books):
+```powershell
+npm run library
+npm run test:library
+```
+The scripts are in `library-build/` and `scripts/`. Downloads are cached in `library-build/raw/` (not uploaded to GitHub).
+Only put public-domain or openly licensed texts in this public repository.
+
 ## Free API keys
 - Gemini: https://aistudio.google.com/apikey
 - Groq: https://console.groq.com/keys
