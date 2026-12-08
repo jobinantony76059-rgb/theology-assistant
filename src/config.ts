@@ -31,3 +31,13 @@ export const STYLE_NOTES =
 
 // How many earlier messages to send to the model with each question (keeps requests small).
 export const HISTORY_TURNS = 12;
+
+/** Facts newer than many AI models know about. Added to every request with today's date. */
+export function currentFacts(): string {
+  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    `Today's date is ${today}. Your training may be out of date: the current Pope is Leo XIV ` +
+    `(Robert Francis Prevost, elected 8 May 2025), who succeeded Pope Francis (died 21 April 2025). ` +
+    `For other recent events, say your information may be out of date.`
+  );
+}
