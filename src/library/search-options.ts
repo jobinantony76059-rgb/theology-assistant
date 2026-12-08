@@ -25,9 +25,41 @@ export function processTerm(term: string): string | null {
 
 export const INDEX_OPTIONS = {
   fields: ['text', 'section', 'work', 'author'],
-  storeFields: [] as string[],
+  // g = 1 marks books of other religions (so Christian sources come first unless the question is about them).
+  storeFields: ['g'] as string[],
   processTerm,
 };
+
+/** Books of other religions get a short code (stored in the index) so they can be ranked by the question. */
+export const RELIGION_CODE: Record<string, string> = { Hinduism: 'h', Buddhism: 'b', Taoism: 't', Confucianism: 'c', Islam: 'i' };
+
+const NAMED: [string, RegExp][] = [
+  ['i', /\b(islam\w*|muslim\w*|qur'?an\w*|koran\w*|allah|muhammad|mohammed|sura\w*)\b/i],
+  ['h', /\b(hindu\w*|vedanta|vedas?|vedic|gita|upanishad\w*|brahman|atman|krishna|arjuna|moksha)\b/i],
+  ['b', /\b(buddh\w*|dhamma\w*|nirvana)\b/i],
+  ['t', /\b(tao\w*|daois\w*|laozi|lao[- ]?tzu)\b/i],
+  ['c', /\b(confuci\w*|analects)\b/i],
+];
+const ANY_RELIGION = /\b(religions|interreligious|inter-religious|interfaith|comparative religion|world religions|non-christian|other faiths?|karma|dharma|yoga)\b/i;
+
+/**
+ * Search options for one question. "Mainly Christianity": other religions' books are ranked much lower,
+ * unless the question names that religion (then its books come first) or asks about religions in general.
+ */
+export function searchOptionsFor(query: string) {
+  const named = new Set(NAMED.filter(([, re]) => re.test(query)).map(([c]) => c));
+  const general = ANY_RELIGION.test(query);
+  return {
+    ...SEARCH_OPTIONS,
+    boostDocument: (_id: unknown, _term: string, stored?: Record<string, unknown>) => {
+      const g = stored?.g as string | undefined;
+      if (!g) return 1;
+      if (named.has(g)) return 3;
+      return general ? 1 : 0.25;
+    },
+  };
+}
+
 
 export const SEARCH_OPTIONS = {
   boost: { section: 2, work: 1.5, author: 1.5 },

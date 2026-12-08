@@ -2,7 +2,7 @@
 // Run with:  npm run test:library
 import { readFileSync, existsSync } from 'node:fs';
 import MiniSearch from 'minisearch';
-import { INDEX_OPTIONS, SEARCH_OPTIONS, expandQuery } from '../src/library/search-options.ts';
+import { INDEX_OPTIONS, searchOptionsFor, expandQuery } from '../src/library/search-options.ts';
 
 const ms = MiniSearch.loadJSON(readFileSync('public/library/index.json', 'utf8'), INDEX_OPTIONS);
 const meta = JSON.parse(readFileSync('public/library/meta.json', 'utf8'));
@@ -23,11 +23,35 @@ const tests = [
   ['render to Caesar the things that are Caesar', (p) => p.s.startsWith('Matthew 22')],
   ['Is God simple? divine simplicity', (p) => p.s.startsWith('ST I, Q.3')],
   ['The Lord is my shepherd ruleth me', (p) => p.s.startsWith('Psalms 22')],
+  // New books
+  ['What does the Bhagavad Gita say about duty and action?', (p) => p.t === 'Hinduism'],
+  ['What does the Quran say about Jesus son of Mary?', (p) => p.t === 'Islam'],
+  ['Buddhism and the Dhammapada on desire', (p) => p.t === 'Buddhism'],
+  ['Ephrem the Syrian hymn on the Nativity', (p) => p.t === 'Eastern (Syriac) Fathers'],
+  ['Augustine City of God two cities earthly heavenly', (p) => p.w.startsWith('The City of God')],
+  ['sacrament of baptism matter and form', (p) => /ST III/.test(p.s) || /Baltimore/.test(p.w)],
+  ['Plato allegory of the cave', (p) => p.w.startsWith('The Republic')],
 ];
 
+// "Mainly Christianity": ordinary questions must not bring up other religions' books.
+for (const q of ['What is grace?', 'What is the meaning of suffering?', 'How should I pray?', 'What is prayer and meditation?', 'What is the soul?']) {
+  const hits = ms.search(expandQuery(q), searchOptionsFor(q)).slice(0, 5).map((h) => get(h.id));
+  const other = hits.filter((p) => ['Hinduism', 'Buddhism', 'Taoism', 'Confucianism', 'Islam'].includes(p.t));
+  tests.push([q, () => false]);
+  tests.at(-1).check = other.length === 0;
+  tests.at(-1).info = hits.map((p) => p.w).join(' | ');
+}
+
 let pass = 0;
-for (const [q, ok] of tests) {
-  const hits = ms.search(expandQuery(q), SEARCH_OPTIONS).slice(0, 5);
+for (const t of tests) {
+  const [q, ok] = t;
+  if ('check' in t) {
+    if (t.check) pass++;
+    console.log(`${t.check ? 'PASS' : 'FAIL'} (no other religions in top 5)  ${q}`);
+    if (!t.check) console.log(`        got: ${t.info}`);
+    continue;
+  }
+  const hits = ms.search(expandQuery(q), searchOptionsFor(q)).slice(0, 5);
   const passages = hits.map((h) => get(h.id));
   const rank = passages.findIndex(ok);
   if (rank >= 0) pass++;

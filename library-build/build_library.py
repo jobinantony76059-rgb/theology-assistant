@@ -458,6 +458,210 @@ def build_catena() -> list[dict]:
     return chunks
 
 
+# ----------------------------------------------------------------- 6. More books (one flexible reader)
+def build_summa_part(gid: int, fname: str, label: str, na: str, work: str) -> list[dict]:
+    """Another part of the Summa (same layout as the Prima Pars). na = New Advent's number for the part."""
+    text = strip_gutenberg(download(f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}.txt", fname))
+    lines = text.split("\n")
+    start = next(i for i, l in enumerate(lines) if l.strip() == "QUESTION 1")
+    chunks: list[dict] = []
+    q, q_title, art, art_title, body = 0, "", 0, "", []
+    esc = re.escape(label)
+
+    def flush():
+        if not q or not body:
+            return
+        paras = [p for p in paragraphs_of(body) if not re.fullmatch(r"TREATISE ON .*", p)]
+        if not paras:
+            return
+        if art:
+            section, url = f"ST {label}, Q.{q}, A.{art}: {art_title}", f"https://www.newadvent.org/summa/{na}{q:03d}.htm#article{art}"
+        else:
+            section, url = f"ST {label}, Q.{q}: {q_title} (introduction)", f"https://www.newadvent.org/summa/{na}{q:03d}.htm"
+        for piece in group(paras):
+            chunks.append({"author": "Thomas Aquinas", "work": work, "tradition": "Catholic",
+                           "section": section, "url": url, "text": piece})
+
+    i = start
+    while i < len(lines):
+        line = lines[i].strip()
+        qm = re.fullmatch(r"QUESTION (\d+)", line)
+        am = re.match(rf"^({ORDINALS}) ARTICLE \[{esc}, Q\. ?(\d+), Art\. ?(\d+)\]", line)
+        if qm or am:
+            flush()
+            body = []
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            if qm:
+                q, art = int(qm.group(1)), 0
+                q_title = lines[j].strip().title()
+                i = j + 1
+            else:
+                art = int(am.group(3))
+                title = []
+                while j < len(lines) and lines[j].strip():
+                    title.append(lines[j].strip())
+                    j += 1
+                art_title = clean(" ".join(title))
+                i = j
+            continue
+        body.append(lines[i])
+        i += 1
+    flush()
+    return chunks
+
+
+def nice_title(s: str) -> str:
+    """BOOK XIV -> Book XIV, SURA XCVI.-THE SOIL -> Sura XCVI.-The Soil (keeps Roman numerals in capitals)."""
+    small = {"of", "the", "and", "on", "in", "to", "a", "or", "for"}
+    def fix(m: re.Match) -> str:
+        w = m.group(0)
+        if re.fullmatch(r"[IVXLC]+", w) and w not in ("CIVIL", "LIVID"):
+            return w
+        return w.lower() if w.lower() in small and m.start() > 0 else w.capitalize()
+    return re.sub(r"[A-Za-z]+", fix, s)
+
+
+def build_book(gid: int, author: str, work: str, tradition: str, heads: list[str],
+               start: str | None = None, end: str | None = None, skip_start: int = 0) -> list[dict]:
+    """A plain Gutenberg book. heads: regexes for heading lines (outer level first); start/end: where the text begins/ends."""
+    text = strip_gutenberg(download(f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}.txt", f"pg{gid}.txt"))
+    lines = text.replace("\r", "").split("\n")
+    if start:
+        hits = [i for i, l in enumerate(lines) if re.search(start, l.strip())]
+        lines = lines[hits[min(skip_start, len(hits) - 1)]:] if hits else lines
+    if end:
+        e = next((i for i, l in enumerate(lines) if i > 50 and re.search(end, l.strip())), None)
+        if e:
+            lines = lines[:e]
+    pats = [re.compile(h, re.I) for h in heads]
+    level: list[str] = [""] * len(pats)
+    chunks: list[dict] = []
+    body: list[str] = []
+    url = f"https://www.gutenberg.org/ebooks/{gid}"
+
+    def label() -> str:
+        return ", ".join(x for x in level if x) or work
+
+    def flush():
+        paras = [p for p in paragraphs_of(body) if not re.match(r"^\[?\d+\]", p) and words(p) >= 4]
+        for piece in group(paras):
+            chunks.append({"author": author, "work": work, "tradition": tradition,
+                           "section": label(), "url": url, "text": piece})
+
+    for raw in lines:
+        line = raw.strip()
+        hit = next((k for k, pat in enumerate(pats) if len(line) <= 90 and pat.search(line)), None)
+        if hit is not None:
+            flush()
+            body = []
+            name = re.sub(r"\[\d+\]|(?<=[A-Za-z])\d+|(?<=\.)\d+(?=-)", "", re.sub(r"\s+", " ", line)).strip(" .:-—")
+            name = nice_title(name) if name.isupper() else name
+            level[hit] = name[:70]
+            for k in range(hit + 1, len(level)):
+                level[k] = ""
+            continue
+        if re.fullmatch(r"FOOTNOTES:?|NOTES:?", line):
+            flush()
+            body = ["[0]"]  # footnote block: dropped until the next heading
+            continue
+        if body[:1] == ["[0]"]:
+            continue
+        body.append(raw)
+    flush()
+    return chunks
+
+
+def build_ocr(ident: str, fname: str, author_of, work: str, tradition: str, start: str, end: str | None,
+              heads: list[str]) -> list[dict]:
+    """A scanned book from archive.org (OCR text): joins broken words, drops page headers and footnotes."""
+    raw = download(f"https://archive.org/download/{ident}/{ident}_djvu.txt", fname)
+    lines = raw.replace("\r", "").split("\n")
+    s = next(i for i, l in enumerate(lines) if re.search(start, l))
+    e = next((i for i, l in enumerate(lines) if i > s + 100 and end and re.search(end, l)), len(lines))
+    lines = lines[s:e]
+    pats = [re.compile(h) for h in heads]
+    chunks: list[dict] = []
+    section = ""
+    body: list[str] = []
+    url = f"https://archive.org/details/{ident}"
+
+    def flush():
+        text = "\n".join(body)
+        text = re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", text)  # in-\nhabitants -> inhabitants
+        paras = []
+        for p in re.split(r"\n\s*\n", text):
+            p = re.sub(r"\s+", " ", p).strip()
+            if words(p) < 25:
+                continue  # page headers, page numbers, stray lines
+            letters = sum(c.isalpha() for c in p)
+            if letters < 0.7 * len(p.replace(" ", "")):
+                continue  # garbled OCR
+            if re.match(r"^\d+ ?[A-Z]", p) and words(p) < 60:
+                continue  # footnote
+            paras.append(clean(p))
+        for piece in group(paras):
+            chunks.append({"author": author_of(section), "work": work, "tradition": tradition,
+                           "section": section or work, "url": url, "text": piece})
+
+    for l in lines:
+        t = re.sub(r"\s+", " ", l).strip()
+        if t and len(t) <= 80 and any(p.search(t) for p in pats):
+            flush()
+            body = []
+            section = nice_title(t.strip(" ."))
+            continue
+        body.append(l)
+    flush()
+    return chunks
+
+
+def build_more() -> list[dict]:
+    out: list[dict] = []
+    out += build_summa_part(19950, "pg19950.txt", "III", "4", "Summa Theologiae (Tertia Pars)")
+    for gid, vol in ((45304, "I"), (45305, "II")):
+        out += build_book(gid, "Augustine of Hippo", f"The City of God (Vol. {vol}, tr. M. Dods)", "Early Church Fathers",
+                          [r"^BOOK [A-Z]+\.(\[\d+\])?$"], start=r"^BOOK (FIRST|FOURTEENTH)\.")
+    out += build_book(1653, "Thomas à Kempis", "The Imitation of Christ", "Catholic",
+                      [r"^THE [A-Z]+ BOOK$", r"^CHAPTER [IVXL]+$"], start=r"^THE FIRST BOOK$", skip_start=1)
+    out += build_book(14328, "Boethius", "The Consolation of Philosophy", "Catholic",
+                      [r"^BOOK [IVX]+\.$", r"^(SONG|PROSE) [IVX]+\.?"], start=r"^BOOK I\.$", skip_start=1, end=r"^NOTES|^INDEX|^APPENDIX")
+    out += build_book(18269, "Blaise Pascal", "Pensées (tr. W. F. Trotter)", "Catholic",
+                      [r"^SECTION [IVX]+$"], start=r"^SECTION I$", end=r"^NOTES$")
+    out += build_book(19690, "John Henry Newman", "Apologia pro Vita Sua", "Catholic",
+                      [r"^(History of My Religious Opinions.*|Position of my Mind since 1845|PREFACE|NOTE [A-G]\..*|Mr\. Kingsley's Method of Disputation|True Mode of meeting Mr\. Kingsley)$"],
+                      start=r"^History of My Religious Opinions$")
+    out += build_book(14554, "Thomas L. Kinkead", "An Explanation of the Baltimore Catechism", "Catholic",
+                      [r"^Lesson \d+$"], start=r"^Lesson 1$")
+    out += build_book(1497, "Plato", "The Republic (tr. B. Jowett)", "Philosophy",
+                      [r"^BOOK [IVX]+\.?$"], start=r"^BOOK I\.?$", skip_start=1)
+    out += build_book(8438, "Aristotle", "Nicomachean Ethics (tr. F. H. Peters)", "Philosophy",
+                      [r"^BOOK [IVX]+$", r"^Chapter [IVX]+\.?$"], start=r"^BOOK I$", skip_start=0, end=r"^INDEX")
+    out += build_book(59, "René Descartes", "Discourse on the Method", "Philosophy",
+                      [r"^PART [IVX]+$"], start=r"^PART I$", skip_start=1)
+    out += build_book(2388, "Bhagavad Gita", "The Song Celestial (tr. E. Arnold)", "Hinduism",
+                      [r"^CHAPTER [IVX]+$"], start=r"^CHAPTER I$")
+    out += build_book(3283, "The Upanishads", "The Upanishads (tr. Swami Paramananda)", "Hinduism",
+                      [r"^(Introduction|(Isa|Katha|Kena)-Upanishad)$"], start=r"^Introduction$", skip_start=1)
+    out += build_book(2017, "The Dhammapada", "Dhammapada (tr. F. Max Müller)", "Buddhism",
+                      [r"^Chapter [IVXL]+\. .+"], start=r"^Chapter I\. The Twin-Verses")
+    out += build_book(216, "Laozi", "Tao Te Ching (tr. J. Legge)", "Taoism",
+                      [r"^PART [I1]+\.?$"], start=r"^PART 1\.$")
+    out += build_book(3330, "Confucius", "The Analects (tr. J. Legge)", "Confucianism",
+                      [r"^BOOK [IVX]+\. .+"], start=r"^BOOK I\.")
+    out += build_book(2800, "The Qur'an", "The Koran (tr. J. M. Rodwell)", "Islam",
+                      [r"^SURA ?\d* ?[IVXLC]+\.? ?-?.+"], start=r"^SURA1? XCVI")
+    # Eastern (Syriac) Fathers: St. Ephrem and Aphrahat (Nicene and Post-Nicene Fathers, Series II, Vol. 13).
+    out += build_ocr("selectlibraryofn13schaff", "npnf2-13.txt",
+                     lambda sec: "Aphrahat the Persian Sage" if "Demonstration" in sec else "Ephrem the Syrian",
+                     "Hymns, Homilies and Demonstrations (NPNF II/13)", "Eastern (Syriac) Fathers",
+                     r"^EPHRAIM\s+THE\s+SYRIAN,\s*$", None,
+                     [r"^(THE )?(NISIBENE )?HYMNS? .{0,50}$", r"^HOMILY ON .{0,50}$", r"^(SELECT )?DEMONSTRATIONS? .{0,40}$",
+                      r"^Demonstration [IVXL]+\.?.{0,50}$", r"^HYMN [IVXL]+\.?.{0,40}$", r"^HYMNS? ON .{0,50}$"])
+    return out
+
+
 # ----------------------------------------------------------------- main
 SOURCES = [
     ("Douay-Rheims Bible", build_bible),
@@ -465,6 +669,7 @@ SOURCES = [
     ("Catena Aurea on Matthew", build_catena),
     ("Confessions of Augustine", build_confessions),
     ("Apostolic Fathers", build_apostolic_fathers),
+    ("More books: Summa III, City of God, spiritual classics, philosophy, world religions, Syriac Fathers", build_more),
 ]
 
 

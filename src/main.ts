@@ -249,7 +249,9 @@ const TOPICS: { name: string; qs: string[] }[] = [
   { name: 'Doctrine', qs: ['Explain the Trinity in simple words.', 'What is transubstantiation?', 'What is the difference between dogma and doctrine?'] },
   { name: 'Scripture', qs: ['Explain the parable of the Prodigal Son (Luke 15).', 'What does John 1:1 mean by “the Word”?', 'How do Catholics read Genesis 1–3?'] },
   { name: 'Church Fathers', qs: ['What does St Augustine teach about grace?', 'Who was St Ignatius of Antioch and what did he write?', 'What did the Fathers say about Peter as the rock?'] },
-  { name: 'Philosophy', qs: ['What are Aquinas’s five ways?', 'Explain act and potency in simple words.', 'What is natural law?'] },
+  { name: 'Eastern Fathers', qs: ['Who was St Ephrem the Syrian and what did he teach?', 'What is special about Syriac Christianity?', 'Explain the Syro-Malabar liturgy in simple words.'] },
+  { name: 'Philosophy', qs: ['What are Aquinas’s five ways?', 'Explain Plato’s allegory of the cave.', 'What is virtue according to Aristotle?'] },
+  { name: 'World religions', qs: ['What does the Bhagavad Gita teach about duty?', 'What does the Quran say about Jesus and Mary?', 'Compare Buddhist and Christian ideas of suffering.'] },
   { name: 'Liturgy & prayer', qs: ['Explain the parts of the Mass and their meaning.', 'What is lectio divina and how do I pray it?', 'What are the liturgical seasons?'] },
 ];
 let topic = 0;
@@ -263,7 +265,7 @@ function renderMessages() {
     empty.innerHTML = `
       <span class="empty-logo" data-logo="mark"></span>
       <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
-      <p class="empty-sub">Scripture, doctrine, the Fathers and philosophy, with sources from a built-in library.</p>
+      <p class="empty-sub">Scripture, doctrine, the Fathers East and West, philosophy and world religions, with sources from a built-in library.</p>
       ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="topic-tabs" role="tablist">${TOPICS.map(
         (t, i) => `<button role="tab" class="topic-tab" aria-selected="${i === topic}" data-t="${i}" style="--i:${i}">${t.name}</button>`,
