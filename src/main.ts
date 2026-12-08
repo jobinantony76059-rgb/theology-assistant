@@ -9,6 +9,7 @@ import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './libr
 import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
+import { fillLogos } from './logo';
 import { initTools, openTools, closeTools, toolsOpen, type SendOptions } from './tools/tools-view';
 import { searchBooks } from './tools/books';
 import type { Passage } from './library/library';
@@ -236,7 +237,7 @@ function renderMessages() {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.innerHTML = `
-      <img src="icon.svg" alt="" width="52" height="52" class="empty-logo" />
+      <span class="empty-logo" data-logo="mark"></span>
       <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
       <p class="empty-sub">Scripture, doctrine, the Fathers and philosophy, with sources from a built-in library.</p>
       ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
@@ -250,6 +251,7 @@ function renderMessages() {
         <button class="quick-tool" data-view="files">${icons.file} My files</button>
       </div>`;
     el.appendChild(empty);
+    fillLogos(empty);
     const fill = () => {
       const box = el.querySelector<HTMLElement>('#suggestions')!;
       box.innerHTML = TOPICS[topic].qs
@@ -690,6 +692,7 @@ async function startApp() {
 }
 
 // ---------------- Opening animation ----------------
+fillLogos();
 {
   const intro = document.getElementById('intro');
   const hello = document.getElementById('intro-hello');
@@ -697,8 +700,8 @@ async function startApp() {
   const lockHello = document.getElementById('lock-hello');
   if (lockHello) lockHello.textContent = `Welcome back, ${STUDENT.name}. Enter your passcode to continue.`;
   const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(() => intro?.classList.add('done'), quick ? 0 : 1500);
-  setTimeout(() => intro?.remove(), quick ? 300 : 2100);
+  setTimeout(() => intro?.classList.add('done'), quick ? 0 : 1900);
+  setTimeout(() => intro?.remove(), quick ? 300 : 2500);
 }
 
 // ---------------- Boot ----------------

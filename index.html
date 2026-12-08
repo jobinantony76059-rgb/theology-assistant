@@ -16,16 +16,14 @@
     <div id="intro" class="intro" aria-hidden="true">
       <div class="intro-inner">
         <div class="intro-glow"></div>
-        <img src="icon.svg" alt="" class="intro-logo" width="80" height="80" />
-        <div class="intro-name"><span>T</span><span>h</span><span>e</span><span>o</span><span class="sp"> </span><span>A</span><span>I</span></div>
+        <div class="intro-word" data-logo="word"></div>
         <div class="intro-hello" id="intro-hello">Hello</div>
       </div>
     </div>
     <!-- Passcode screen -->
     <section id="lock" class="lock" hidden>
       <form id="lock-form" class="lock-card" autocomplete="off">
-        <img src="icon.svg" alt="" class="lock-logo" width="64" height="64" />
-        <h1>Theo AI</h1>
+        <h1 class="lock-word"><span class="sr">Theo AI</span><span data-logo="word" aria-hidden="true"></span></h1>
         <p class="muted" id="lock-hello">Welcome back. Enter your passcode to continue</p>
         <div class="input-wrap">
           <span class="input-icon" data-icon="lock"></span>
@@ -40,7 +38,7 @@
     <div id="app" class="app" hidden>
       <aside id="drawer" class="drawer" aria-label="Chat history">
         <div class="drawer-head">
-          <div class="drawer-brand"><img src="icon.svg" alt="" width="28" height="28" /> <span>Theo AI</span></div>
+          <div class="drawer-brand"><span class="logo-word" data-logo="word"></span></div>
           <button id="new-chat" class="nav-btn"><span data-icon="newChat"></span> New chat</button>
         </div>
         <div class="drawer-label">Chats</div>
@@ -54,7 +52,7 @@
       <main class="main">
         <header class="topbar">
           <button id="menu" class="icon-btn mobile-only" aria-label="Open chat history"><span data-icon="menu"></span></button>
-          <div class="brand"><span>Theo AI</span> <button id="mode-badge" class="mode-badge" type="button" aria-label="Switch between online and offline answers"><span class="mode-dot"></span><span class="mode-text"></span><span class="mode-swap" data-icon="swap"></span></button></div>
+          <div class="brand"><span class="logo-word" data-logo="word"></span> <button id="mode-badge" class="mode-badge" type="button" aria-label="Switch between online and offline answers"><span class="mode-dot"></span><span class="mode-text"></span><span class="mode-swap" data-icon="swap"></span></button></div>
           <button id="new-chat-2" class="icon-btn mobile-only" aria-label="New chat"><span data-icon="newChat"></span></button>
           <button id="open-settings" class="icon-btn" aria-label="Settings"><span data-icon="settings"></span></button>
         </header>
