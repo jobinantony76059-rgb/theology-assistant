@@ -346,7 +346,7 @@ async function send(text: string) {
 
   try {
     const result = await ask({
-      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}`,
+      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${currentFacts()}`,
       messages: history,
       compactMessages: compact,
       signal: controller.signal,
