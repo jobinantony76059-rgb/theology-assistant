@@ -1,7 +1,7 @@
 import { gemini } from './gemini';
 import { groq, lmstudio, openrouter } from './openai';
 import type { ChatMessage, CloudId, Provider, Source } from './types';
-import { isNativeApp, loadSettings } from '../settings';
+import { isAndroidApp, loadSettings } from '../settings';
 
 export const PROVIDERS: Record<CloudId, Provider> = { gemini, groq, openrouter };
 export { lmstudio };
@@ -64,7 +64,7 @@ function chain(): Step[] {
       }
     }
   }
-  if (s.lmstudio.enabled && !isNativeApp()) {
+  if (s.lmstudio.enabled && !isAndroidApp()) {
     steps.push({
       label: `LM Studio${s.lmstudio.model ? ' · ' + s.lmstudio.model : ''}`,
       mode: 'lmstudio',

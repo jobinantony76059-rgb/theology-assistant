@@ -3,14 +3,26 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
-import { hasAnyKey, hasBrain, isNativeApp, loadSettings } from './settings';
+import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
 import { libraryState, loadLibrary, passagesPrompt, searchLibrary } from './library/library';
 import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
 
-registerSW({ immediate: true });
+// The website keeps itself up to date with a service worker. The installed apps carry their own files.
+if (!isApp()) registerSW({ immediate: true });
+
+// Links to sources open in the phone's / laptop's normal browser, not inside the app.
+if (isApp()) {
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!a || !/^https?:/i.test(a.href) || a.origin === location.origin) return;
+    e.preventDefault();
+    if (isDesktopApp()) import('@tauri-apps/plugin-opener').then((m) => m.openUrl(a.href));
+    else location.href = a.href; // Capacitor hands outside links to the phone's browser
+  });
+}
 
 function fillIcons(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
@@ -407,7 +419,7 @@ function setModeBadge(mode?: Mode) {
   const s = loadSettings();
   if (!mode) {
     if (navigator.onLine && hasAnyKey(s)) mode = 'online';
-    else if (s.lmstudio.enabled && !isNativeApp()) mode = 'lmstudio';
+    else if (s.lmstudio.enabled && !isAndroidApp()) mode = 'lmstudio';
     else if (s.offline.ready) mode = 'offline';
   }
   const b = $('mode-badge');
@@ -502,3 +514,15 @@ async function startApp() {
 // ---------------- Boot ----------------
 if (localStorage.getItem(UNLOCK_KEY) === PASSCODE_HASH) startApp();
 else showLock();
+
+// ---------------- Android back button ----------------
+// Back closes Settings or the chat list first; on the main screen it leaves the app (keeping it in memory).
+if (isAndroidApp()) {
+  import('@capacitor/app').then(({ App }) => {
+    App.addListener('backButton', () => {
+      if (!$('settings').hidden) closeSettings();
+      else if (document.body.classList.contains('drawer-open')) closeDrawer();
+      else App.minimizeApp();
+    });
+  });
+}

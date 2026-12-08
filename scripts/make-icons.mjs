@@ -105,3 +105,23 @@ for (const [file, size, opts] of files) {
   writeFileSync(file, render(size, opts));
   console.log('made', file);
 }
+
+// ---- Android app icons and splash (only when the android/ folder exists) ----
+import { existsSync, readdirSync } from 'node:fs';
+const RES = 'android/app/src/main/res';
+if (existsSync(RES)) {
+  const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  for (const [d, k] of Object.entries(dens)) {
+    writeFileSync(`${RES}/mipmap-${d}/ic_launcher.png`, render(48 * k, { rounded: true, scale: 1 }));
+    writeFileSync(`${RES}/mipmap-${d}/ic_launcher_round.png`, render(48 * k, { rounded: true, scale: 1 }));
+    // Adaptive icon foreground: 108dp canvas, the phone masks it to a circle/squircle.
+    writeFileSync(`${RES}/mipmap-${d}/ic_launcher_foreground.png`, render(108 * k, { rounded: false, scale: 0.62 }));
+  }
+  // Plain black splash background (Android 12+ shows the app icon on top of it).
+  const black = Buffer.alloc(8 * 8 * 4);
+  for (let i = 3; i < black.length; i += 4) black[i] = 255;
+  for (const dir of readdirSync(RES).filter((n) => n.startsWith('drawable'))) {
+    if (existsSync(`${RES}/${dir}/splash.png`)) writeFileSync(`${RES}/${dir}/splash.png`, png(8, black));
+  }
+  console.log('made Android icons and splash');
+}

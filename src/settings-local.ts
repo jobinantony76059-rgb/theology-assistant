@@ -1,13 +1,13 @@
 // Settings cards for the two no-limit backups: LM Studio (laptop) and the built-in offline brain.
 import { lmstudio } from './providers';
-import { DEFAULTS, isNativeApp, loadSettings, saveSettings, type OfflineModelKey } from './settings';
+import { DEFAULTS, isAndroidApp, loadSettings, saveSettings, type OfflineModelKey } from './settings';
 import { icons } from './icons';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export function renderLocalBrains(root: HTMLElement) {
-  root.innerHTML = `${isNativeApp() ? '' : lmStudioCard()}${offlineCard()}`;
-  if (!isNativeApp()) wireLmStudio(root);
+  root.innerHTML = `${isAndroidApp() ? '' : lmStudioCard()}${offlineCard()}`;
+  if (!isAndroidApp()) wireLmStudio(root);
   wireOffline(root);
 }
 

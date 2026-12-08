@@ -61,11 +61,22 @@ export function hasAnyKey(s: Settings): boolean {
 }
 
 /** True when the inside of an Android app (where "localhost" means the phone, so LM Studio can't work). */
-export function isNativeApp(): boolean {
+/** Running inside the Android app (Capacitor)? */
+export function isAndroidApp(): boolean {
   return !!(window as any).Capacitor?.isNativePlatform?.();
+}
+
+/** Running inside the Windows app (Tauri)? */
+export function isDesktopApp(): boolean {
+  return '__TAURI_INTERNALS__' in window;
+}
+
+/** Running as an installed app (phone or laptop) rather than a website? */
+export function isApp(): boolean {
+  return isAndroidApp() || isDesktopApp();
 }
 
 /** Is at least one AI brain set up: an online key, LM Studio, or a downloaded offline model? */
 export function hasBrain(s: Settings): boolean {
-  return hasAnyKey(s) || (s.lmstudio.enabled && !isNativeApp()) || s.offline.ready !== '';
+  return hasAnyKey(s) || (s.lmstudio.enabled && !isAndroidApp()) || s.offline.ready !== '';
 }

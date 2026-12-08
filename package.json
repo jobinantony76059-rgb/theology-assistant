@@ -12,6 +12,10 @@
     "test:library": "node scripts/test-library.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@wllama/wllama": "^4.0.0",
     "dompurify": "^3.5.1",
     "idb-keyval": "^6.3.0",
@@ -19,6 +23,8 @@
     "minisearch": "^7.2.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "@tauri-apps/cli": "^2.13.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0"

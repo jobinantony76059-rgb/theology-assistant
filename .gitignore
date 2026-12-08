@@ -10,3 +10,5 @@ dev-dist/
 library-build/raw/
 library-build/out/
 __pycache__/
+*.jks
+*.keystore
