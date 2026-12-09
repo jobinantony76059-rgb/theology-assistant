@@ -1,0 +1,1 @@
+miniPaint by ViliusL (MIT licence), commit ccb93d1, from https://github.com/viliusle/miniPaint

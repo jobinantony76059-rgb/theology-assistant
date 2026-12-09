@@ -3,6 +3,7 @@
 import { get, set } from 'idb-keyval';
 import { icons } from '../icons';
 import { aiText, safeName, saveFile } from './ai-text';
+import { minipaintDoc } from './minipaint';
 
 type F = typeof import('fabric');
 const W = 1080;
@@ -428,7 +429,11 @@ export async function designView(body: HTMLElement) {
       </section>
       <section class="dh-step">
         <h3><span>2</span> Make it in a free designer</h3>
-        <p class="small muted">Your words are copied first, so you can paste them into the design (long-press or Ctrl+V).</p>
+        <button class="dh-card dh-mp" type="button" id="dh-mp">
+          <b>miniPaint</b><span class="dh-tag">Open source · inside Theo AI</span>
+          <small>Opens with your design already in it: every word, shape and colour is a layer you can move and change. Save the picture when done.</small><i>${icons.brush}</i>
+        </button>
+        <p class="small muted">Or use a website. Your words are copied first, so you can paste them into the design (long-press or Ctrl+V).</p>
         <div class="dh-designers" id="dh-designers"></div>
       </section>
       <section class="dh-step">
@@ -514,6 +519,52 @@ export async function designView(body: HTMLElement) {
     }
   };
   $<HTMLButtonElement>('#dh-quick').onclick = () => editorView(body, plan ?? undefined);
+  $<HTMLButtonElement>('#dh-mp').onclick = () => minipaintView(body, plan);
   drawPlan();
   drawDesigners();
+}
+
+/** miniPaint (free, open source) inside Theo AI, opened with the AI's design as editable layers. */
+function minipaintView(body: HTMLElement, plan: Plan | null) {
+  const p = plan ?? { kicker: 'Theo AI', headline: 'Your headline here', details: 'Date · Time', footer: 'Place', colors: ['#14213d', '#fca311'], font: 'serif' as const };
+  body.innerHTML = `
+    <div class="mp">
+      <div class="mp-bar">
+        <button class="btn sm ghost" type="button" id="mp-back">${icons.back} Design home</button>
+        <span class="small muted" id="mp-status" role="status">Opening miniPaint…</span>
+        <button class="btn sm primary" type="button" id="mp-save">${icons.download} Save picture</button>
+      </div>
+      <iframe class="mp-frame" id="mp-frame" title="miniPaint editor" src="${import.meta.env.BASE_URL}minipaint/index.html"></iframe>
+      <p class="small muted">Tip: pick the arrow tool to move things, the T tool to change words, and Layer → to add more. miniPaint is made by ViliusL (MIT licence).</p>
+    </div>`;
+  const frame = body.querySelector<HTMLIFrameElement>('#mp-frame')!;
+  const status = body.querySelector<HTMLElement>('#mp-status')!;
+  const win = () => frame.contentWindow as any;
+  frame.onload = async () => {
+    for (let i = 0; i < 50 && !win()?.FileOpen; i++) await new Promise((r) => setTimeout(r, 100));
+    try {
+      await win().FileOpen.load_json(minipaintDoc(p), false);
+      await new Promise((r) => setTimeout(r, 300));
+      // Fit the whole design in the window.
+      const fit = [...win().document.querySelectorAll('button')].find((b: HTMLButtonElement) => /fit/i.test(b.textContent + (b.title || '') + (b.getAttribute('aria-label') || '')));
+      fit?.click();
+      status.textContent = plan ? 'Your design is ready to edit.' : 'A sample design is ready. Write your design first to fill in your words.';
+    } catch {
+      status.textContent = 'miniPaint opened, but the design could not be loaded. You can still draw.';
+    }
+  };
+  body.querySelector<HTMLButtonElement>('#mp-back')!.onclick = () => designView(body);
+  body.querySelector<HTMLButtonElement>('#mp-save')!.onclick = async () => {
+    const L = win()?.Layers;
+    if (!L) return;
+    const dim = L.get_dimensions();
+    const c = document.createElement('canvas');
+    c.width = dim.width;
+    c.height = dim.height;
+    L.convert_layers_to_canvas(c.getContext('2d'));
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+    if (!blob) return;
+    await saveFile(blob, safeName(p.headline, 'png', 'theo-design'), 'Save your design');
+    status.textContent = 'Picture saved.';
+  };
 }

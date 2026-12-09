@@ -33,9 +33,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}'],
-        globIgnores: ['library/**', 'assets/pdf*.js', 'assets/mammoth*.js'],
+        globIgnores: ['library/**', 'minipaint/**', 'assets/pdf*.js', 'assets/mammoth*.js'],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/library\//, /\/chat\.html/, /\/admin\.html/],
+        navigateFallbackDenylist: [/\/library\//, /\/minipaint\//, /\/chat\.html/, /\/admin\.html/],
         runtimeCaching: [
           {
             // Fonts for the PDF maker: only downloaded when the first PDF is made.
