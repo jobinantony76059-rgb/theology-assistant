@@ -1,6 +1,7 @@
 import { bump, checkUpdate, client, cloudOn, getAccount, isRecoveryLink, markAnnouncementsSeen, signOut, sync, unseenAnnouncements, withShared, type Account } from './cloud';
 import { showAccount } from './account-view';
 import { enterAccount } from './vault';
+import { canSpeak, startListening } from './voice-input';
 import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
@@ -697,6 +698,63 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   await persist();
 }
 
+// ---------------- Speak instead of typing ----------------
+function setupMic() {
+  const btn = $<HTMLButtonElement>('mic-btn');
+  const input = $<HTMLTextAreaElement>('input');
+  if (!canSpeak()) return;
+  btn.hidden = false;
+  let rec: Awaited<ReturnType<typeof startListening>> | null = null;
+  let busy = false;
+  const hint = input.placeholder;
+  const reset = () => {
+    btn.classList.remove('listening', 'working');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.style.removeProperty('--lvl');
+    input.placeholder = hint;
+  };
+  btn.onclick = async () => {
+    if (busy) return;
+    if (!rec) {
+      try {
+        busy = true;
+        rec = await startListening((v) => btn.style.setProperty('--lvl', v.toFixed(2)));
+        btn.classList.add('listening');
+        btn.setAttribute('aria-pressed', 'true');
+        input.placeholder = 'Listening… tap the microphone again when you finish';
+      } catch (e: any) {
+        rec = null;
+        reset();
+        alert(e?.name === 'NotAllowedError' ? 'Please allow the microphone to speak your question.' : String(e?.message ?? e));
+      } finally {
+        busy = false;
+      }
+      return;
+    }
+    const r = rec;
+    rec = null;
+    busy = true;
+    btn.classList.remove('listening');
+    btn.classList.add('working');
+    input.placeholder = 'Writing down what you said…';
+    try {
+      const text = await r.stop();
+      if (text) {
+        input.value = (input.value.trim() ? input.value.trim() + ' ' : '') + text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      } else input.placeholder = "I didn't hear anything. Tap the microphone and try again.";
+    } catch (e: any) {
+      alert(String(e?.message ?? e));
+    } finally {
+      busy = false;
+      const keep = !input.value && input.placeholder.startsWith("I didn't");
+      reset();
+      if (keep) input.placeholder = "I didn't hear anything. Tap the microphone and try again.";
+    }
+  };
+}
+
 // ---------------- Mode badge (Online / LM Studio / Offline) ----------------
 const MODE_TEXT: Record<Mode, string> = { online: 'Online', lmstudio: 'LM Studio', offline: 'Offline' };
 function setModeBadge(mode?: Mode) {
@@ -842,6 +900,7 @@ async function startApp() {
   initTools({ send: (t, o) => send(t, o), busy: () => !!controller });
   $('tools-btn').addEventListener('click', () => openTools());
   $('scan-btn').addEventListener('click', () => openTools('scan'));
+  setupMic();
   // Private chat: a dot in the menu when a teacher has written.
   const dot = $('pchat-dot');
   onChatUnread((n) => (dot.hidden = n === 0));
