@@ -378,16 +378,21 @@ def build_apostolic_fathers() -> list[dict]:
 
 # ----------------------------------------------------------------- 5. Catena Aurea on St Matthew (1864, OCR)
 CATENA_PARTS = [
-    ("p1catenaaureaco01thom", 1),
-    ("p2catenaaureacomm01thom", 11),
-    ("p3catenaaureacomm01thom", 22),
+    ("Matthew", "p1catenaaureaco01thom", 1),
+    ("Matthew", "p2catenaaureacomm01thom", 11),
+    ("Matthew", "p3catenaaureacomm01thom", 22),
+    ("Luke", "p1catenaaureaco03thom", 1),
+    ("Luke", "p2catenaaureaco03thom", 11),
+    ("John", "p1catenaaureacomme04thom", 1),
+    ("John", "p2catenaaureacomme04thom", 11),
 ]
-HEADER = re.compile(r"(ST\.?\s+MATTHEW|GOSPEL|ACCORDING|^[VYT][EF]R\.|^\d+\s*$|CHAP\.)", re.I)
+LAST_CHAPTER = {"Matthew": 28, "Mark": 16, "Luke": 24, "John": 21}
+HEADER = re.compile(r"(ST\.?\s+(MATTHEW|MARK|LUKE|JOHN)|GOSPEL|ACCORDING|^[VYT][EF]R\.|^\d+\s*$|CHAP\.)", re.I)
 
 
 def build_catena() -> list[dict]:
     chunks: list[dict] = []
-    for ident, first_chapter in CATENA_PARTS:
+    for gospel, ident, first_chapter in CATENA_PARTS:
         raw = download(f"https://archive.org/download/{ident}/{ident}_djvu.txt", f"{ident}.txt")
         lines = raw.split("\n")
         chap = 0
@@ -406,8 +411,8 @@ def build_catena() -> list[dict]:
                 v = sorted(set(chunk_vs))
                 verse = f" (vv. {v[0]}–{v[-1]})" if len(v) > 1 and v[-1] != v[0] else (f" (v. {v[0]})" if v else "")
                 c = {
-                    "author": "Thomas Aquinas (compiler)", "work": "Catena Aurea on St. Matthew", "tradition": "Catholic",
-                    "section": f"Matthew {chunk_chap}{verse}", "book": "Matthew", "chapter": chunk_chap,
+                    "author": "Thomas Aquinas (compiler)", "work": f"Catena Aurea on St. {gospel}", "tradition": "Catholic",
+                    "section": f"{gospel} {chunk_chap}{verse}", "book": gospel, "chapter": chunk_chap,
                     "url": f"https://archive.org/details/{ident}", "text": text,
                 }
                 if v:
@@ -425,7 +430,7 @@ def build_catena() -> list[dict]:
                     if n == first_chapter and len(s) < 20:
                         started, chap = True, n
                     continue
-                if n and chap <= n <= chap + 2 and n <= 28:
+                if n and chap <= n <= chap + 2 and n <= LAST_CHAPTER[gospel]:
                     chap = n
                 continue
             if not started:
@@ -662,6 +667,122 @@ def build_more() -> list[dict]:
     return out
 
 
+def build_more2() -> list[dict]:
+    """Philosophy (ancient, medieval, modern, Indian), Church history, a modern saint, and Aristotle's Metaphysics."""
+    out: list[dict] = []
+    ch = [r"^CHAPTER [IVXL]+\.?$"]
+    out += build_book(61651, "Herbert E. Cushman", "A Beginner's History of Philosophy, Vol. 1: Ancient and Medieval", "Philosophy",
+                      ch, start=r"^CHAPTER I$", end=r"^INDEX$")
+    out += build_book(62663, "Herbert E. Cushman", "A Beginner's History of Philosophy, Vol. 2: Modern", "Philosophy",
+                      ch, start=r"^CHAPTER I$", end=r"^INDEX$")
+    out += build_book(1656, "Plato", "Apology (tr. B. Jowett)", "Philosophy", [], start=r"^APOLOGY$", skip_start=1)
+    out += build_book(1658, "Plato", "Phaedo (tr. B. Jowett)", "Philosophy", [], start=r"^PHAEDO$", skip_start=1)
+    out += build_book(6920, "Marcus Aurelius", "Meditations (tr. G. Long)", "Philosophy", [r"^BOOK [IVX]+\.$"], start=r"^BOOK I\.$")
+    out += build_book(11224, "John Stuart Mill", "Utilitarianism", "Philosophy", [r"^CHAPTER [IVX]+\.$"],
+                      start=r"^CHAPTER I\.$")
+    out += build_book(4363, "Friedrich Nietzsche", "Beyond Good and Evil", "Philosophy", [r"^CHAPTER [IVX]+\. .+"],
+                      start=r"^CHAPTER I\. PREJUDICES", skip_start=1)
+    out += build_book(12956, "Surendranath Dasgupta", "A History of Indian Philosophy, Vol. 1", "Indian philosophy",
+                      [r"^CHAPTER [IVXL]+$"], start=r"^CHAPTER I$", skip_start=1, end=r"^INDEX$")
+    out += build_book(2526, "Patanjali", "The Yoga Sutras (tr. C. Johnston)", "Indian philosophy", [r"^BOOK [IV]+$"], start=r"^BOOK I$")
+    out += build_book(38326, "Bede the Venerable", "Ecclesiastical History of the English Nation", "Church history",
+                      [r"^Book [IVX]+$", r"^CHAP(TER)?\.? [IVXL]+\.?"], start=r"^Book I$", skip_start=1)
+    out += build_book(61536, "Charles Oman", "The Dark Ages, 476–918", "Church history", ch, start=r"^CHAPTER I$", end=r"^INDEX$")
+    out += build_book(16772, "Thérèse of Lisieux", "The Story of a Soul", "Catholic", [r"^CHAPTER [IVXL]+$"],
+                      start=r"^CHAPTER I$")
+    # Aristotle's Metaphysics, tr. J. H. McMahon (1857). The OCR'd book numbers are garbled, so label them in order.
+    meta = build_ocr("metaphysicsaris00arisgoog", "metaphysicsaris00arisgoog.txt", lambda sec: "Aristotle",
+                     "Metaphysics (tr. J. H. McMahon, 1857)", "Philosophy", r"^\s*BOOK\s+L\s*$", r"^QUESTIONS\s*$",
+                     [r"^BOOK\s+[^ ]{1,5}( THE LESS\.?\*?)?$"])
+    # Modern numbering (McMahon calls Book II "Book I the Less", so his later numbers are one lower).
+    names = ["Book I (Alpha)", "Book II (little alpha)", "Book III (Beta)", "Book IV (Gamma)", "Book V (Delta)",
+             "Book VI (Epsilon)", "Book VII (Zeta)", "Book VIII (Eta)", "Book IX (Theta)", "Book X (Iota)",
+             "Book XI (Kappa)", "Book XII (Lambda)", "Book XIII (Mu)", "Book XIV (Nu)"]
+    order: list[str] = []
+    for c in meta:
+        if c["section"] not in order:
+            order.append(c["section"])
+    for c in meta:
+        c["section"] = names[min(order.index(c["section"]), len(names) - 1)]
+    out += meta
+    return out
+
+
+def build_ce() -> list[dict]:
+    """Catholic Encyclopedia (1913) articles: liturgy and rites, Church history, theology, philosophy, Scripture.
+    Long articles are cut to their first ~2,500 words to keep the library small enough for phones."""
+    path = ROOT / "raw" / "catholic-encyclopedia.json"
+    if not path.exists():
+        print("  (run fetch_ce.py first)")
+        return []
+    chunks: list[dict] = []
+    for art in json.loads(path.read_text(encoding="utf-8")):
+        budget = 2500
+        for head, text in art["sections"]:
+            if budget <= 0:
+                break
+            paras = [p for p in paragraphs_of(text.split("\n")) if words(p) >= 6]
+            for piece in group(paras):
+                if budget <= 0:
+                    break
+                budget -= words(piece)
+                chunks.append({"author": "Catholic Encyclopedia (1913)", "work": art["title"],
+                               "tradition": "Catholic Encyclopedia (1913)", "section": head or "Overview",
+                               "url": art["url"], "text": piece})
+    return chunks
+
+
+def build_dictionary() -> list[dict]:
+    """A Catholic Dictionary (W. E. Addis and T. Arnold, 1916 ed., public domain): short definitions, ~350 words each."""
+    ident = "catholicdictiona00addi"
+    raw = download(f"https://archive.org/download/{ident}/{ident}_djvu.txt", f"{ident}.txt")
+    lines = raw.replace(chr(13), "").split(chr(10))
+    start = next(i for i, l in enumerate(lines) if l.startswith("ABBOT."))
+    head_re = re.compile(r"^([A-Z][A-Z'-]{2,}(?:,? [A-Z][A-Z'-]+)*)[.,]\s+(\S.*)$")
+    entries: list[tuple[str, list[str]]] = []
+    for l in lines[start:]:
+        t = re.sub(r"\s+", " ", l).strip()
+        m = head_re.match(t)
+        if m and not re.match(r"^(INDEX OF|DICTIONARY|CATHOLIC)", t) or (m and t.startswith("INDEX OF PROHIBITED BOOKS (")):
+            entries.append((m.group(1), [m.group(2)]))
+        elif entries and t and not re.match(r"^\d+$|^[A-Z ]{3,}\s+\d+$|^\d+\s+[A-Z ]{3,}$", t):
+            entries[-1][1].append(t)
+    chunks = []
+    for head, body in entries:
+        text = re.sub(r"(\w)- (\w)", r"", " ".join(body))
+        text = re.sub(r"\s+", " ", text).strip()
+        if text.startswith("[See") or words(text) < 15:
+            continue  # cross-references
+        letters = sum(c.isalpha() for c in text)
+        if letters < 0.7 * len(text.replace(" ", "")):
+            continue
+        cut = text.split()
+        if len(cut) > 350:
+            text = " ".join(cut[:350])
+            text = text[: text.rfind(".") + 1] or text
+        title = nice_title(head.title() if head.isupper() else head)
+        chunks.append({"author": "W. E. Addis and T. Arnold", "work": "A Catholic Dictionary (1916)", "tradition": "Dictionary",
+                       "section": title, "url": f"https://archive.org/details/{ident}", "text": f"{title}: {clean(text)}"})
+    return chunks
+
+
+LITURGY_URL = {
+    "Syro-Malabar": "https://www.syromalabarchurch.in/",
+    "Latin (Roman)": "https://www.vatican.va/archive/hist_councils/ii_vatican_council/documents/vat-ii_const_19631204_sacrosanctum-concilium_en.html",
+    "Comparing the rites": "https://www.vatican.va/archive/hist_councils/ii_vatican_council/documents/vat-ii_decree_19641121_orientalium-ecclesiarum_en.html",
+}
+
+
+def build_liturgy() -> list[dict]:
+    """Liturgy guide (written for Theo AI): the Syro-Malabar Qurbana and year, and the Latin (Roman) Mass and year."""
+    items = json.loads((ROOT / "liturgy.json").read_text(encoding="utf-8"))
+    return [{
+        "author": "Theo AI study guide", "work": f"Liturgy guide: {it['rite']}", "tradition": "Liturgy guide",
+        "section": it["t"], "url": it.get("u", LITURGY_URL.get(it["rite"], LITURGY_URL["Comparing the rites"])),
+        "text": f"{it['rite']}: {it['t']}. {it['x']}",
+    } for it in items]
+
+
 # ----------------------------------------------------------------- 7. Church documents (Magisterium guide)
 def build_magisterium() -> list[dict]:
     """One passage per Church document: what it is, when, a short summary in our own words, and the vatican.va link.
@@ -724,6 +845,10 @@ SOURCES = [
     ("Church documents (Vatican II, encyclicals, exhortations)", build_magisterium),
     ("Doctrine guide", build_doctrines),
     ("More books: Summa III, City of God, spiritual classics, philosophy, world religions, Syriac Fathers", build_more),
+    ("Philosophy, Indian philosophy, Church history, Metaphysics", build_more2),
+    ("Catholic Encyclopedia (1913) articles", build_ce),
+    ("Liturgy guide (Syro-Malabar and Latin)", build_liturgy),
+    ("A Catholic Dictionary (Addis and Arnold)", build_dictionary),
 ]
 
 

@@ -409,7 +409,9 @@ const GROUPS: [string, string, (r: SourceRow) => boolean][] = [
   ['bible', 'Bible & Aquinas', (r) => r.t === 'Catholic' && /Bible|Summa|Catena/.test(r.w)],
   ['fathers', 'Fathers', (r) => /Fathers/.test(r.t)],
   ['spirit', 'Spiritual classics', (r) => r.t === 'Catholic' && !/Bible|Summa|Catena/.test(r.w)],
-  ['philo', 'Philosophy', (r) => r.t === 'Philosophy'],
+  ['liturgy', 'Liturgy', (r) => r.t === 'Liturgy guide'],
+  ['history', 'History & reference', (r) => ['Church history', 'Catholic Encyclopedia (1913)', 'Dictionary'].includes(r.t)],
+  ['philo', 'Philosophy', (r) => r.t === 'Philosophy' || r.t === 'Indian philosophy'],
   ['rel', 'World religions', (r) => ['Hinduism', 'Buddhism', 'Taoism', 'Confucianism', 'Islam'].includes(r.t)],
 ];
 let sourceGroup = 'all';

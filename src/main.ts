@@ -268,7 +268,7 @@ function renderMessages() {
     empty.innerHTML = `
       <span class="empty-logo" data-logo="mark"></span>
       <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
-      <p class="empty-sub">Scripture, doctrine, the Fathers East and West, philosophy and world religions, with sources from a built-in library.</p>
+      <p class="empty-sub">Scripture, doctrine, liturgy, the Fathers East and West, Church history, philosophy and world religions, with sources from a built-in library.</p>
       ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="topic-tabs" role="tablist">${TOPICS.map(
         (t, i) => `<button role="tab" class="topic-tab" aria-selected="${i === topic}" data-t="${i}" style="--i:${i}">${t.name}</button>`,
@@ -493,9 +493,10 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   }
   // Small offline models copy old-fashioned library text instead of answering, so they only get a passage
   // when a tool chose it on purpose (for example the reading for a homily).
-  // Church-document summaries are written in plain modern English, so they help the small model too.
+  // Church-document summaries and the liturgy guide are written in plain modern English, so they help the small model too.
   const first = answer.library?.[0];
-  const top = opts.passages?.length || first?.tradition === 'Magisterium' ? first : undefined;
+  const plain = first?.tradition === 'Magisterium' || first?.tradition === 'Liturgy guide';
+  const top = opts.passages?.length || plain ? first : undefined;
   offlineMessages.push({
     role: 'user',
     content:

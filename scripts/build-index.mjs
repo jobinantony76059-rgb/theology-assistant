@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import MiniSearch from 'minisearch';
-import { INDEX_OPTIONS, RELIGION_CODE } from '../src/library/search-options.ts';
+import { INDEX_OPTIONS, sourceCode } from '../src/library/search-options.ts';
 
 const SHARD = 100;
 const OUT = 'public/library';
@@ -32,7 +32,7 @@ for (let s = 0; s * SHARD < chunks.length; s++) {
 
 // Search index
 const ms = new MiniSearch(INDEX_OPTIONS);
-ms.addAll(chunks.map((c, id) => ({ id, text: c.text, section: c.section, work: c.work, author: c.author, g: RELIGION_CODE[c.tradition] })));
+ms.addAll(chunks.map((c, id) => ({ id, text: c.text, section: c.section, work: c.work, author: c.author, g: sourceCode(c.tradition, c.work) })));
 const indexJson = JSON.stringify(ms);
 writeFileSync(`${OUT}/index.json`, indexJson);
 

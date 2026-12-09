@@ -30,12 +30,20 @@ export const INDEX_OPTIONS = {
   processTerm,
 };
 
+/** Short code stored in the index for a passage (other religions, the encyclopedia, the Catena), or undefined. */
+export function sourceCode(tradition: string, work: string): string | undefined {
+  if (RELIGION_CODE[tradition]) return RELIGION_CODE[tradition];
+  if (tradition === 'Catholic Encyclopedia (1913)') return 'e';
+  if (work.startsWith('Catena Aurea')) return 'k';
+  return undefined;
+}
+
 /** Books of other religions get a short code (stored in the index) so they can be ranked by the question. */
-export const RELIGION_CODE: Record<string, string> = { Hinduism: 'h', Buddhism: 'b', Taoism: 't', Confucianism: 'c', Islam: 'i' };
+export const RELIGION_CODE: Record<string, string> = { Hinduism: 'h', Buddhism: 'b', Taoism: 't', Confucianism: 'c', Islam: 'i', 'Indian philosophy': 'h' };
 
 const NAMED: [string, RegExp][] = [
   ['i', /\b(islam\w*|muslim\w*|qur'?an\w*|koran\w*|allah|muhammad|mohammed|sura\w*)\b/i],
-  ['h', /\b(hindu\w*|vedanta|vedas?|vedic|gita|upanishad\w*|brahman|atman|krishna|arjuna|moksha)\b/i],
+  ['h', /\b(hindu\w*|vedanta|vedas?|vedic|gita|upanishad\w*|brahman|atman|krishna|arjuna|moksha|indian philosophy|samkhya|sankhya|nyaya|vaisesika|mimamsa|patanjali|yoga sutras?|jain\w*|upanisad\w*|carvaka|charvaka)\b/i],
   ['b', /\b(buddh\w*|dhamma\w*|nirvana)\b/i],
   ['t', /\b(tao\w*|daois\w*|laozi|lao[- ]?tzu)\b/i],
   ['c', /\b(confuci\w*|analects)\b/i],
@@ -54,6 +62,8 @@ export function searchOptionsFor(query: string) {
     boostDocument: (_id: unknown, _term: string, stored?: Record<string, unknown>) => {
       const g = stored?.g as string | undefined;
       if (!g) return 1;
+      if (g === 'e') return 0.6; // 1913 encyclopedia: background reading, after the primary sources
+      if (g === 'k') return 0.85; // Catena Aurea: after the Bible text it comments on
       if (named.has(g)) return 3;
       return general ? 1 : 0.25;
     },
@@ -76,7 +86,7 @@ const EXPANSIONS: [RegExp, string][] = [
   [/\banalog(y|ical)\b/i, 'analogically univocally equivocally names God'],
   [/\bcreat(ion|ed) (out of|from) nothing|ex nihilo/i, 'creation nothing create produced'],
   [/\bimage of god\b|imago dei/i, 'image God man likeness'],
-  [/\bbeatitudes?\b|sermon on the mount/i, 'blessed poor spirit meek mourn hunger thirst justice merciful clean heart peacemakers'],
+  [/\bbeatitudes?\b|sermon on the mount|poor in spirit|blessed are the (meek|merciful|peacemakers|pure|clean)/i, 'blessed poor spirit meek mourn hunger thirst justice merciful clean heart peacemakers'],
   [/\bour father\b|lord'?s prayer/i, 'father heaven hallowed name kingdom come daily bread trespasses'],
   [/\beucharist|real presence|body and blood/i, 'eucharist body blood bread cup flesh'],
   [/\bpeter\b.*\brock|primacy of peter|keys of the kingdom/i, 'peter rock church keys kingdom heaven'],
