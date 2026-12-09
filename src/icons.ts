@@ -12,6 +12,7 @@ export const icons = {
   check: svg('<path d="M20 6 9 17l-5-5"/>', 16),
   trash: svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>', 16),
   back: svg('<path d="m15 18-6-6 6-6"/>'),
+  calendar: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M12 13v5"/><path d="M9.5 15.5h5"/>'),
   up: svg('<path d="m18 15-6-6-6 6"/>', 16),
   down: svg('<path d="m6 9 6 6 6-6"/>', 16),
   book: svg('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>', 14),

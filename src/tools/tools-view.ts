@@ -1,3 +1,4 @@
+import { calendarView } from '../calendar/calendar-view';
 import { downloadMaterial, materials } from '../cloud';
 // The Tools panel (the + button next to the message box): Homily, Summarize, Writing & tone, My files, PDF maker, Scan.
 import { icons } from '../icons';
@@ -26,7 +27,7 @@ export interface SendOptions {
 }
 type Send = (text: string, opts: SendOptions) => void;
 
-type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources' | 'chat';
+type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources' | 'chat' | 'calendar';
 const TITLES: Record<View, string> = {
   home: 'Tools',
   homily: 'Homily builder',
@@ -37,6 +38,7 @@ const TITLES: Record<View, string> = {
   scan: 'Scan',
   sources: 'Source library',
   chat: 'Private chat',
+  calendar: 'Church calendar',
 };
 
 let sendFn: Send;
@@ -96,7 +98,7 @@ function show(view: View) {
   $('#sheet-back').hidden = view === 'home';
   const body = $('#sheet-body');
   body.className = `sheet-body view-${view}`;
-  ({ home, homily, summary, tone, files, pdf, scan, sources, chat })[view](body);
+  ({ home, homily, summary, tone, files, pdf, scan, sources, chat, calendar })[view](body);
   body.scrollTop = 0;
 }
 
@@ -106,12 +108,18 @@ function submit(text: string, opts: SendOptions) {
   sendFn(text, opts);
 }
 
+// ---------------- Church calendar ----------------
+function calendar(body: HTMLElement) {
+  calendarView(body, (q) => submit(q, { searchText: q }));
+}
+
 // ---------------- Home ----------------
 function home(body: HTMLElement) {
   const items: [View, string, string, string][] = [
     ['homily', 'cross', 'Homily builder', 'From a reading: 5, 8 or 10 minutes, for any audience'],
     ['summary', 'list', 'Summarize', 'Thesis, key points, terms and questions'],
     ['tone', 'wand', 'Writing & tone', 'Formal, casual, concise, persuasive, or fix grammar'],
+    ['calendar', 'calendar', 'Church calendar', 'Feasts, saints and seasons: Syro-Malabar and Latin, any year'],
     ['sources', 'book', 'Source library', 'Browse Church documents, the Bible, Fathers and books in the app'],
     ['scan', 'camera', 'Scan', 'Photo of a church object, icon, vestment or symbol: what is it?'],
     ['pdf', 'pdf', 'PDF maker', 'Make an assignment PDF: cover page, logos, pictures, layout'],

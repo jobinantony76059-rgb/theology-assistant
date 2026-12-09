@@ -80,6 +80,28 @@ create table if not exists public.materials (
   created_at timestamptz not null default now()
 );
 
+-- Church calendar: feast-day alert settings (one row for everyone, and optionally one per institution).
+create table if not exists public.calendar_settings (
+  id bigint generated always as identity primary key,
+  institution_id uuid references public.institutions on delete cascade,  -- empty = everyone
+  alerts boolean not null default true,
+  level text not null default 'major' check (level in ('major', 'all')),
+  rite text not null default 'both' check (rite in ('both', 'sm', 'latin')),
+  unique nulls not distinct (institution_id)
+);
+
+-- Church calendar: extra days the creator adds (college feast, patron saint, ordination day...).
+create table if not exists public.calendar_days (
+  id bigint generated always as identity primary key,
+  title text not null,
+  note text not null default '',
+  month int not null check (month between 1 and 12),
+  day int not null check (day between 1 and 31),
+  year int,                                                              -- empty = every year
+  institution_id uuid references public.institutions on delete cascade,  -- empty = everyone
+  created_at timestamptz not null default now()
+);
+
 alter table public.profiles add column if not exists blocked boolean not null default false;
 
 -- ---------- Helper checks (run with owner rights, so policies don't loop) ----------
@@ -177,9 +199,11 @@ alter table public.announcements enable row level security;
 alter table public.shared_keys enable row level security;
 alter table public.releases enable row level security;
 alter table public.materials enable row level security;
+alter table public.calendar_settings enable row level security;
+alter table public.calendar_days enable row level security;
 
 do $$ declare t text; begin
-  foreach t in array array['institutions','admins','profiles','usage','announcements','shared_keys','releases','materials'] loop
+  foreach t in array array['institutions','admins','profiles','usage','announcements','shared_keys','releases','materials','calendar_settings','calendar_days'] loop
     execute format('drop policy if exists "admin all" on public.%I', t);
     execute format('create policy "admin all" on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())', t);
   end loop;
@@ -195,6 +219,10 @@ drop policy if exists "see keys" on public.shared_keys;
 create policy "see keys" on public.shared_keys for select to authenticated using (public.can_see(institution_id));
 drop policy if exists "see materials" on public.materials;
 create policy "see materials" on public.materials for select to authenticated using (public.can_see(institution_id));
+drop policy if exists "see calendar settings" on public.calendar_settings;
+create policy "see calendar settings" on public.calendar_settings for select to authenticated using (public.can_see(institution_id));
+drop policy if exists "see calendar days" on public.calendar_days;
+create policy "see calendar days" on public.calendar_days for select to authenticated using (public.can_see(institution_id));
 drop policy if exists "see releases" on public.releases;
 create policy "see releases" on public.releases for select to anon, authenticated using (true);
 

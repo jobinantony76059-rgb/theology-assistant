@@ -70,6 +70,7 @@ Open: **https://jobinantony76059-rgb.github.io/theology-assistant/admin.html** a
 | **People** | Everyone with an account; approve or block, set their institution |
 | **Institutions** | Add a seminary (e.g. Dharmaram) and get its **join code** to give them |
 | **Announcements** | Send a message to everyone or to one institution (shows on the app's welcome screen) |
+| **Church calendar** | Turn the daily feast-day alert on or off, choose Syro-Malabar, Latin or both (for everyone or one institution), and add special days such as a college feast |
 | **AI keys** | Share a free AI key, so students don't need their own |
 | **Files** | Upload PDFs or notes for one institution; students add them in *Tools → My files* |
 | **Updates** | Tell everyone a new version is ready (their app shows an **Update** button) |

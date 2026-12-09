@@ -55,6 +55,7 @@ public class ChatCheckWorker extends Worker {
                 }
             }
             remindTasks(ctx, prefs, ed, watch.optJSONArray("tasks"));
+            remindFeast(ctx, prefs, ed, watch.optJSONArray("feasts"));
             ed.apply();
         } catch (Exception ignored) {
             // bad saved data: nothing to do
@@ -141,6 +142,22 @@ public class ChatCheckWorker extends Worker {
         }
         ed.putString("reminded", today);
         if (n > 0) TheoNativePlugin.show(ctx, TheoNativePlugin.CH_CHAT, 999, n == 1 ? "Task due soon" : n + " tasks due soon", sb.toString());
+    }
+
+    /** Once a day (after 6 am): today's feast, solemnity or fast from the Church calendar the app worked out. */
+    private void remindFeast(Context ctx, SharedPreferences prefs, SharedPreferences.Editor ed, JSONArray feasts) throws Exception {
+        if (feasts == null || feasts.length() == 0) return;
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        if (today.equals(prefs.getString("feastday", ""))) return;
+        if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 6) return;
+        ed.putString("feastday", today);
+        for (int i = 0; i < feasts.length(); i++) {
+            JSONObject f = feasts.getJSONObject(i);
+            if (today.equals(f.optString("date"))) {
+                TheoNativePlugin.show(ctx, TheoNativePlugin.CH_CHAT, 998, "Today in the Church", f.optString("text"));
+                return;
+            }
+        }
     }
 
     // ---- Same locking as the app (src/chat/chat.ts): HKDF-SHA256 key, AES-GCM, "T1." + base64(iv + data) ----

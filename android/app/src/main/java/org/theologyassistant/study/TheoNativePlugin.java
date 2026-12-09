@@ -11,9 +11,7 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
-import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
-import androidx.work.NetworkType;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import com.getcapacitor.JSObject;
@@ -139,9 +137,8 @@ public class TheoNativePlugin extends Plugin {
         getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("watch", json).apply();
         WorkManager wm = WorkManager.getInstance(getContext());
         if (any) {
-            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(ChatCheckWorker.class, 15, TimeUnit.MINUTES)
-                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build();
+            // No network rule: feast-day alerts work offline; chat checks simply try again next time.
+            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(ChatCheckWorker.class, 15, TimeUnit.MINUTES).build();
             wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req);
         } else {
             wm.cancelUniqueWork(WORK_NAME);

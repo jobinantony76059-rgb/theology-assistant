@@ -1,0 +1,45 @@
+// Checks the Church calendar (src/calendar) against known dates. Run: node scripts/test-calendar.mjs
+// Node runs the TypeScript directly; this small hook lets it find './feasts' without the '.ts' ending.
+import { register } from 'node:module';
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) {
+  try { return await next(s, c); } catch (e) { if (s.startsWith('.') && !/\\.[a-z]+$/.test(s)) return next(s + '.ts', c); throw e; } }`));
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+const c = await import('../src/calendar/calendar.ts');
+const k = (d) => d.toISOString().slice(0, 10);
+const D = (s) => c.fromKey(s);
+let fail = 0;
+const eq = (name, a, b) => { const ok = a === b; if (!ok) fail++; console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : `got ${a}, expected ${b}`); };
+const has = (name, s, text, pref = 'both') => eq(name, c.day(D(s), pref).items.some((i) => i.t.includes(text)), true);
+eq('Easter 2025', k(c.easter(2025)), '2025-04-20');
+eq('Easter 2026', k(c.easter(2026)), '2026-04-05');
+eq('Easter 2027', k(c.easter(2027)), '2027-03-28');
+eq('Easter 2038', k(c.easter(2038)), '2038-04-25');
+eq('Advent 2026', k(c.advent(2026)), '2026-11-29');
+eq('Advent 2025', k(c.advent(2025)), '2025-11-30');
+eq('Ash Wednesday 2026', c.day(D('2026-02-18')).latin.title, 'Ash Wednesday');
+eq('2nd Sunday in OT 2026', c.day(D('2026-01-18')).latin.title, 'Second Sunday in Ordinary Time');
+eq('33rd Sunday in OT 2026', c.day(D('2026-11-15')).latin.title, 'Thirty-third Sunday in Ordinary Time');
+eq('Christ the King 2026', c.day(D('2026-11-22')).latin.title, 'Our Lord Jesus Christ, King of the Universe');
+eq('Epiphany on Sunday (India) 2026', c.day(D('2026-01-04')).latin.title, 'The Epiphany of the Lord');
+eq('Gaudete is rose', c.day(D('2026-12-13')).latin.color, 'rose');
+eq('Immaculate Conception is white', c.day(D('2026-12-08')).latin.color, 'white');
+eq('Reading cycle Advent 2026', c.day(D('2026-12-09')).latin.cycle, 'Sunday readings: Year B · Weekdays: Year I');
+eq('Pentecost 2026', c.day(D('2026-05-24')).latin.title, 'Pentecost Sunday');
+eq('Holy Family 2025 (Sunday 28 Dec)', c.day(D('2025-12-28')).latin.title, 'The Holy Family of Jesus, Mary and Joseph');
+eq('No Holy Innocents on Holy Family Sunday', c.day(D('2025-12-28')).items.length, 0);
+has('Dukrana 3 July', '2026-07-03', 'Dukrana');
+has('Alphonsa 28 July (SM)', '2026-07-28', 'Alphonsa', 'sm');
+has('Chavara 3 January', '2026-01-03', 'Chavara');
+has('Nineveh fast 2026', '2026-01-26', 'Nineveh');
+has('Great Fast begins 2026', '2026-02-16', 'Great Fast begins');
+has('St Joseph stays on 19 March 2027', '2027-03-19', 'St Joseph');
+has('St Joseph moved before Palm Sunday 2035', '2035-03-17', 'St Joseph');
+has('Annunciation moved after Easter Octave 2027', '2027-04-05', 'Annunciation');
+eq('SM Sunday names', c.day(D('2026-07-12'), 'sm').sm.title, 'First Sunday of Qaita');
+eq('SM Pethrutha 2026', c.day(D('2026-02-15'), 'sm').sm.title, 'Pethrutha Sunday (the Great Fast begins tomorrow)');
+eq('Ordinary Sundays give no alert', c.alertLines(c.day(D('2026-04-12')), { alerts: true, level: 'major', rite: 'both' }).length, 0);
+eq('Palm Sunday alerts both rites', c.alertLines(c.day(D('2026-03-29')), { alerts: true, level: 'major', rite: 'both' }).length, 2);
+has('All Souls kept on a Sunday (2025)', '2025-11-02', 'All Souls');
+eq('All Souls is a major alert', c.alertLines(c.day(D('2025-11-02')), { alerts: true, level: 'major', rite: 'latin' }).some((t) => t.includes('All Souls')), true);
+console.log(fail ? `${fail} failed` : 'All calendar tests passed');
+process.exit(fail ? 1 : 0);

@@ -6,6 +6,7 @@ import { client, cloudOn, refreshMe, signIn, signOut } from './cloud';
 import { RELEASES_REPO } from './config';
 import { icons } from './icons';
 import { fillLogos } from './logo';
+import { alertLines, day as churchDay, todayDate, type CalSettings } from './calendar/calendar';
 
 const root = document.getElementById('admin-root')!;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -25,9 +26,9 @@ interface Profile {
 interface Inst { id: string; name: string; join_code: string }
 interface Usage { user_id: string; day: string; questions: number; tools: number }
 
-type Tab = 'overview' | 'people' | 'institutions' | 'news' | 'keys' | 'files' | 'updates';
+type Tab = 'overview' | 'people' | 'institutions' | 'news' | 'calendar' | 'keys' | 'files' | 'updates';
 const TABS: [Tab, string][] = [
-  ['overview', 'Overview'], ['people', 'People'], ['institutions', 'Institutions'], ['news', 'Announcements'],
+  ['overview', 'Overview'], ['people', 'People'], ['institutions', 'Institutions'], ['news', 'Announcements'], ['calendar', 'Church calendar'],
   ['keys', 'AI keys'], ['files', 'Files'], ['updates', 'Updates'],
 ];
 let tab: Tab = (location.hash.slice(1) as Tab) || 'overview';
@@ -107,7 +108,7 @@ async function show() {
   body.innerHTML = '<p class="muted">Loading…</p>';
   try {
     insts = ((await sb.from('institutions').select('id,name,join_code').order('name')).data ?? []) as Inst[];
-    await ({ overview, people, institutions, news, keys, files, updates })[tab](body);
+    await ({ overview, people, institutions, news, calendar, keys, files, updates })[tab](body);
   } catch (e) {
     body.innerHTML = `<p class="error">${esc((e as Error).message)}</p>`;
   }
@@ -266,6 +267,92 @@ async function news(body: HTMLElement) {
     show();
   };
   delButtons(body, 'announcements');
+}
+
+// ---------------- Church calendar ----------------
+interface CalRow { id: number; institution_id: string | null; alerts: boolean; level: 'major' | 'all'; rite: 'both' | 'sm' | 'latin' }
+interface CalDay { id: number; title: string; note: string; month: number; day: number; year: number | null; institution_id: string | null }
+async function calendar(body: HTMLElement) {
+  const [{ data: rows }, { data: days }] = await Promise.all([
+    sb.from('calendar_settings').select('*'),
+    sb.from('calendar_days').select('*').order('month').order('day'),
+  ]);
+  const settingsFor = (inst: string) => (rows as CalRow[] | null)?.find((r) => (r.institution_id ?? '') === inst);
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const RITES = { both: 'Both: Syro-Malabar and Latin', sm: 'Syro-Malabar', latin: 'Latin (Roman)' };
+  body.innerHTML = `
+    <form class="ad-form" id="cs">
+      <h3>Feast-day announcements</h3>
+      <p class="small muted">Every morning the app tells people about the day's solemnity, feast or fast, worked out on their phone for any year
+        (Easter and the seasons included). It works even without internet. Choose how it behaves:</p>
+      ${audience('cs-aud').replace('Who sees it', 'Settings for')}
+      <label class="acc-field"><span>Daily alert</span><select id="cs-on"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label class="acc-field"><span>Which days</span><select id="cs-level"><option value="major">Major days: solemnities, feasts and fasts</option><option value="all">All: memorials and devotions too</option></select></label>
+      <label class="acc-field"><span>Calendar</span><select id="cs-rite">${Object.entries(RITES).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
+      <button class="btn primary" type="submit">Save</button>
+      <p class="small muted" id="cs-state"></p>
+    </form>
+    <form class="ad-form" id="cd">
+      <h3>Add a special day</h3>
+      <p class="small muted">College feast, patron saint, founder's day, ordination or jubilee: it appears in everyone's Church calendar and alert.</p>
+      <label class="acc-field"><span>Title</span><input id="cd-t" required maxlength="140" placeholder="e.g. Dharmaram College Day" /></label>
+      <div class="ad-row">
+        <label class="acc-field"><span>Month</span><select id="cd-m">${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></label>
+        <label class="acc-field"><span>Day</span><input id="cd-d" type="number" min="1" max="31" required value="1" /></label>
+        <label class="acc-field"><span>Year (optional)</span><input id="cd-y" type="number" min="2024" max="2100" placeholder="every year" /></label>
+      </div>
+      <label class="acc-field"><span>Note (optional)</span><input id="cd-n" maxlength="200" placeholder="e.g. Holy Mass at 6:30 am in the chapel" /></label>
+      ${audience('cd-aud')}
+      <button class="btn primary" type="submit">Add day</button>
+    </form>
+    <h3>Special days</h3>
+    <div class="ad-cards">${((days ?? []) as CalDay[])
+      .map(
+        (d) => `<div class="ad-card"><b>${esc(d.title)}</b><span class="small muted">${d.day} ${MONTHS[d.month - 1]}${d.year ? ' ' + d.year : ' · every year'} · ${esc(instName(d.institution_id) || 'Everyone')}</span>
+          ${d.note ? `<p class="small">${esc(d.note)}</p>` : ''}<button class="btn sm danger" data-del="${d.id}">${icons.trash} Delete</button></div>`,
+      )
+      .join('') || '<p class="muted">No special days yet.</p>'}</div>
+    <h3>Coming alerts for everyone (next 30 days)</h3>
+    <div class="ad-cards" id="cal-preview"></div>`;
+  const $f = <T extends HTMLElement>(id: string) => body.querySelector('#' + id) as T;
+  const fill = () => {
+    const r = settingsFor($f<HTMLSelectElement>('cs-aud').value) ?? settingsFor('');
+    $f<HTMLSelectElement>('cs-on').value = r && !r.alerts ? '0' : '1';
+    $f<HTMLSelectElement>('cs-level').value = r?.level ?? 'major';
+    $f<HTMLSelectElement>('cs-rite').value = r?.rite ?? 'both';
+    $f('cs-state').textContent = settingsFor($f<HTMLSelectElement>('cs-aud').value) ? 'Saved settings shown.' : $f<HTMLSelectElement>('cs-aud').value ? 'No settings of its own yet: it follows the settings for everyone.' : 'Not saved yet: the app uses these defaults.';
+  };
+  $f<HTMLSelectElement>('cs-aud').onchange = fill;
+  fill();
+  $f<HTMLFormElement>('cs').onsubmit = async (e) => {
+    e.preventDefault();
+    const inst = $f<HTMLSelectElement>('cs-aud').value || null;
+    const v = { institution_id: inst, alerts: $f<HTMLSelectElement>('cs-on').value === '1', level: $f<HTMLSelectElement>('cs-level').value, rite: $f<HTMLSelectElement>('cs-rite').value };
+    const old = settingsFor(inst ?? '');
+    check((old ? await sb.from('calendar_settings').update(v).eq('id', old.id) : await sb.from('calendar_settings').insert(v)).error);
+    show();
+  };
+  $f<HTMLFormElement>('cd').onsubmit = async (e) => {
+    e.preventDefault();
+    const m = Number($f<HTMLSelectElement>('cd-m').value), d = Number($f<HTMLInputElement>('cd-d').value), y = $f<HTMLInputElement>('cd-y').value;
+    if (d < 1 || d > new Date(Date.UTC(2024, m, 0)).getUTCDate()) return alert('That date does not exist.');
+    check((await sb.from('calendar_days').insert({
+      title: $f<HTMLInputElement>('cd-t').value.trim(), note: $f<HTMLInputElement>('cd-n').value.trim(), month: m, day: d,
+      year: y ? Number(y) : null, institution_id: $f<HTMLSelectElement>('cd-aud').value || null,
+    })).error);
+    show();
+  };
+  delButtons(body, 'calendar_days');
+  // Preview with the general settings and the general special days.
+  const g = settingsFor('');
+  const s: CalSettings = { alerts: g?.alerts ?? true, level: g?.level ?? 'major', rite: g?.rite ?? 'both' };
+  localStorage.setItem('ta-cal-days', JSON.stringify(((days ?? []) as CalDay[]).filter((d) => !d.institution_id)));
+  const out: string[] = [];
+  for (let n = 0, x = todayDate(); n < 30; n++, x = new Date(x.getTime() + 86400000)) {
+    const l = alertLines(churchDay(x, s.rite), s);
+    if (l.length) out.push(`<div class="ad-card"><span class="small muted">${x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span><b>${l.map(esc).join('<br>')}</b></div>`);
+  }
+  $f('cal-preview').innerHTML = s.alerts ? out.join('') || '<p class="muted">No alerts in the next 30 days.</p>' : '<p class="muted">Daily alerts are off.</p>';
 }
 
 function delButtons(body: HTMLElement, table: string) {

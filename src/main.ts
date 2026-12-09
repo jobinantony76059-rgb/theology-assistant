@@ -17,6 +17,8 @@ import { askNotify, markSeen, notify, setWatch, startWork, stopWork } from './na
 import { addPart } from './tools/pdf';
 import { initTools, openTools, closeTools, toolsOpen, onChatUnread, type SendOptions } from './tools/tools-view';
 import { searchBooks } from './tools/books';
+import { todayCard as calendarCard } from './calendar/calendar-view';
+import { alertLines, day as churchDay, feastWatch, settings as calSettings, todayDate } from './calendar/calendar';
 import type { Passage } from './library/library';
 
 // The website keeps itself up to date with a service worker. The installed apps carry their own files.
@@ -335,6 +337,7 @@ function renderMessages() {
       <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
       <p class="empty-sub">Scripture, doctrine, liturgy, the Fathers East and West, Church history, philosophy and world religions, with sources from a built-in library.</p>
       ${annHtml()}
+      ${calendarCard()}
       ${hasBrain(withShared(loadSettings())) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="topic-tabs" role="tablist">${TOPICS.map(
         (t, i) => `<button role="tab" class="topic-tab" aria-selected="${i === topic}" data-t="${i}" style="--i:${i}">${t.name}</button>`,
@@ -364,7 +367,7 @@ function renderMessages() {
         fill();
       }),
     );
-    el.querySelectorAll<HTMLButtonElement>('.quick-tool').forEach((b) =>
+    el.querySelectorAll<HTMLButtonElement>('.quick-tool, .cal-today').forEach((b) =>
       b.addEventListener('click', () => openTools(b.dataset.view as any)),
     );
     el.querySelector('#go-settings')?.addEventListener('click', openSettings);
@@ -456,6 +459,16 @@ function sourceStrip(refs: LibraryRef[]): HTMLElement {
 
 // ---------------- Sending a question ----------------
 /** New announcements from the institution / app creator, shown on the welcome screen until closed. */
+/** Once a day (after 6 am): an alert for today's feast, solemnity or fast. On the phone app the background checker does this. */
+function feastAlert() {
+  const s = calSettings();
+  const today = todayDate().toISOString().slice(0, 10);
+  if (!s.alerts || isAndroidApp() || new Date().getHours() < 6 || localStorage.getItem('ta-cal-alerted') === today) return;
+  localStorage.setItem('ta-cal-alerted', today);
+  const lines = alertLines(churchDay(todayDate(), s.rite), s);
+  if (lines.length) notify('Today in the Church', lines.join(' · '), 'chat', 998);
+}
+
 function annHtml(): string {
   const list = unseenAnnouncements().slice(0, 2);
   if (!list.length) return '';
@@ -834,7 +847,9 @@ async function startApp() {
   let checking = false;
   const checkChats = async () => {
     const chat = await import('./chat/chat');
-    if (!(await chat.getRooms()).length) return;
+    feastAlert();
+    const fw = feastWatch();
+    if (!(await chat.getRooms()).length) return setWatch({ device: '', rooms: [], tasks: [], feasts: fw.feasts }, fw.on);
     import('./chat/call').then((c) => c.watchCalls(`Br. ${STUDENT.name}`)).catch(() => {});
     if (checking || (toolsOpen() && !document.hidden)) return;
     checking = true;
@@ -848,7 +863,7 @@ async function startApp() {
       }
       const rooms = await chat.getRooms();
       for (const r of rooms) if (r.lastId) markSeen(r.code, r.lastId);
-      setWatch(await chat.watchData(me), rooms.length > 0);
+      setWatch({ ...(await chat.watchData(me)), feasts: fw.feasts }, rooms.length > 0 || fw.on);
     } finally {
       checking = false;
     }
@@ -859,6 +874,8 @@ async function startApp() {
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && cloudSync());
   }
   setTimeout(() => checkChats().catch(() => {}), 2500);
+  // Feast-day alerts need permission to show notifications (the website asks when the first question is sent).
+  if (calSettings().alerts && (isAndroidApp() || isDesktopApp())) setTimeout(() => askNotify(), 4000);
   setInterval(() => checkChats().catch(() => {}), 60_000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkChats().catch(() => {}));
 }

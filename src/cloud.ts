@@ -31,6 +31,8 @@ const KEYS = 'ta-shared-keys';
 const ANN = 'ta-announcements';
 const ANN_SEEN = 'ta-ann-seen';
 const MATS = 'ta-materials';
+const CAL_SET = 'ta-cal-settings';
+const CAL_DAYS = 'ta-cal-days';
 const USAGE = 'ta-usage-queue';
 const read = <T>(k: string, d: T): T => {
   try {
@@ -128,7 +130,7 @@ export async function signOut() {
   } catch {
     /* offline: still sign out here */
   }
-  for (const k of [ACC, KEYS, ANN, MATS]) localStorage.removeItem(k);
+  for (const k of [ACC, KEYS, ANN, MATS, CAL_SET, CAL_DAYS]) localStorage.removeItem(k);
 }
 
 /** True when the page was opened from a "reset your password" email. */
@@ -237,16 +239,25 @@ export async function sync(): Promise<{ account: Account | null; fresh: Announce
   await c.rpc('update_me', { p_name: '', p_title: account?.title ?? '', p_version: version || 'web', p_platform: platform });
   await flushUsage(c);
   if (account?.approved || account?.admin) {
-    const [a, k, m] = await Promise.all([
+    const [a, k, m, cs, cd] = await Promise.all([
       c.from('announcements').select('id,title,body,created_at').order('created_at', { ascending: false }).limit(20),
       c.from('shared_keys').select('provider,key,model,note').order('created_at', { ascending: false }),
       c.from('materials').select('id,title,description,path,mime,size,created_at').order('created_at', { ascending: false }),
+      c.from('calendar_settings').select('institution_id,alerts,level,rite'),
+      c.from('calendar_days').select('id,title,note,month,day,year,institution_id'),
     ]);
+    // Church calendar: the institution's own settings win over the ones for everyone. (An admin sees every row: use the general ones.)
+    if (cs.data) {
+      const own = account?.admin ? null : cs.data.find((r) => r.institution_id);
+      const pick = own ?? cs.data.find((r) => !r.institution_id);
+      pick ? write(CAL_SET, { alerts: pick.alerts, level: pick.level, rite: pick.rite }) : localStorage.removeItem(CAL_SET);
+    }
+    if (cd.data) write(CAL_DAYS, account?.admin ? cd.data.filter((r) => !r.institution_id) : cd.data);
     if (a.data) write(ANN, a.data);
     if (k.data) write(KEYS, k.data);
     if (m.data) write(MATS, m.data);
   } else {
-    for (const k of [ANN, KEYS, MATS]) localStorage.removeItem(k);
+    for (const k of [ANN, KEYS, MATS, CAL_SET, CAL_DAYS]) localStorage.removeItem(k);
   }
   return { account, fresh: unseenAnnouncements() };
 }
