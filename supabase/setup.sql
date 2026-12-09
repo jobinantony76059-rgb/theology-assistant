@@ -190,6 +190,12 @@ revoke execute on function public.get_me(), public.update_me(text, text, text, t
 grant execute on function public.get_me(), public.update_me(text, text, text, text), public.join_institution(text),
   public.bump_usage(int, int) to authenticated;
 
+-- ---------- Table access for the app (the row rules below still decide which rows each person sees) ----------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant select on public.releases to anon;
+
 -- ---------- Row level security ----------
 alter table public.institutions enable row level security;
 alter table public.admins enable row level security;
