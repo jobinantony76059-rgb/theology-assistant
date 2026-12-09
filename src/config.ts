@@ -16,8 +16,8 @@ export const APP_NAME = 'Theo AI';
 // Leave both empty to keep the simple passcode above. When they are filled in, everyone signs in with their own
 // account instead. Both values are safe to publish (they only allow what the database rules permit).
 // Find them in Supabase → Project Settings → API: "Project URL" and the "anon public" (or "publishable") key.
-export const SUPABASE_URL = '';
-export const SUPABASE_KEY = '';
+export const SUPABASE_URL = 'https://wiskgmuggkdtdarvmzqp.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_ZqJAn1FzOE_BDP22qr9opw_fhChzKVH';
 /** The public GitHub repository where each build is published (used for update links). */
 export const RELEASES_REPO = 'jobinantony76059-rgb/theology-assistant';
 /** The website address (used for "reset your password" links, which must open in a browser). */
