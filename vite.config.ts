@@ -9,6 +9,8 @@ export default defineConfig({
   // Same 'isolation' headers the apps use, so the offline brain can use several cores when testing locally.
   preview: { headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } },
   base,
+  // Two pages: the app itself, and the private chat page for invited teachers.
+  build: { rollupOptions: { input: { main: 'index.html', chat: 'chat.html' } } },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
@@ -33,7 +35,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}'],
         globIgnores: ['library/**', 'assets/pdf*.js', 'assets/mammoth*.js'],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/library\//],
+        navigateFallbackDenylist: [/\/library\//, /\/chat\.html/],
         runtimeCaching: [
           {
             // Fonts for the PDF maker: only downloaded when the first PDF is made.

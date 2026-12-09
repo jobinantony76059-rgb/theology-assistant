@@ -3,7 +3,10 @@ import { icons } from '../icons';
 import type { Passage } from '../library/library';
 import { ACCEPT, addBook, bookText, deleteBook, getBook, listBooks, type BookMeta } from './books';
 import { findReading } from './bible';
-import { loadAssignment, saveAssignment, makePdf, savePdf, type Assignment } from './pdf';
+import { pdfEditor } from './pdf-view';
+import { chatView, leaveChat } from '../chat/chat-view';
+import { STUDENT as STU } from '../config';
+import { isAndroidApp as onAndroid } from '../settings';
 import { shrinkImage, SCAN_PROMPT, type ScanImage } from './scan';
 import { LIBRARY_BASE } from '../library/library';
 import { AUDIENCES, COMPACT_MAX, FULL_MAX, MINUTES, STYLES, homilyPrompt, summaryPrompt, tonePrompt } from './prompts';
@@ -22,7 +25,7 @@ export interface SendOptions {
 }
 type Send = (text: string, opts: SendOptions) => void;
 
-type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources';
+type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources' | 'chat';
 const TITLES: Record<View, string> = {
   home: 'Tools',
   homily: 'Homily builder',
@@ -32,6 +35,7 @@ const TITLES: Record<View, string> = {
   pdf: 'PDF maker',
   scan: 'Scan',
   sources: 'Source library',
+  chat: 'Private chat',
 };
 
 let sendFn: Send;
@@ -76,6 +80,7 @@ export function openTools(view: View = 'home') {
 }
 
 export function closeTools() {
+  leaveChat();
   $('#tools-sheet').hidden = true;
   document.body.classList.remove('sheet-open');
 }
@@ -85,11 +90,12 @@ export function toolsOpen() {
 }
 
 function show(view: View) {
+  leaveChat();
   $('#sheet-title').textContent = TITLES[view];
   $('#sheet-back').hidden = view === 'home';
   const body = $('#sheet-body');
   body.className = `sheet-body view-${view}`;
-  ({ home, homily, summary, tone, files, pdf, scan, sources })[view](body);
+  ({ home, homily, summary, tone, files, pdf, scan, sources, chat })[view](body);
   body.scrollTop = 0;
 }
 
@@ -107,7 +113,8 @@ function home(body: HTMLElement) {
     ['tone', 'wand', 'Writing & tone', 'Formal, casual, concise, persuasive, or fix grammar'],
     ['sources', 'book', 'Source library', 'Browse Church documents, the Bible, Fathers and books in the app'],
     ['scan', 'camera', 'Scan', 'Photo of a church object, icon, vestment or symbol: what is it?'],
-    ['pdf', 'pdf', 'PDF maker', 'Put answers together into an assignment PDF'],
+    ['pdf', 'pdf', 'PDF maker', 'Make an assignment PDF: cover page, logos, pictures, layout'],
+    ['chat', 'chat', 'Private chat', 'Chat one-to-one with a teacher or scholar using a private code'],
     ['files', 'file', 'My files', 'Add PDF, Word or text files to ask about them'],
   ];
   body.innerHTML = `<div class="tool-grid">${items
@@ -319,105 +326,29 @@ function fileRow(b: BookMeta) {
   </div>`;
 }
 
-// ---------------- PDF maker ----------------
-async function pdf(body: HTMLElement) {
-  const a = await loadAssignment();
-  const save = () => saveAssignment(a);
-  body.innerHTML = `
-    <form class="tool-form" id="pdf-form">
-      <label class="field">Title
-        <input id="p-title" value="${esc(a.title)}" placeholder="e.g. The Holy Spirit in the Life of the Church" /></label>
-      <label class="field">Subtitle (optional)
-        <input id="p-sub" value="${esc(a.subtitle)}" placeholder="e.g. Assignment for Pneumatology, St. Joseph's" /></label>
-      <label class="field">Your name
-        <input id="p-author" value="${esc(a.author)}" /></label>
-      <label class="check"><input type="checkbox" id="p-cover" ${a.cover ? 'checked' : ''}/> Add a cover page</label>
-      <div class="field">Parts <span class="small muted">(tap “Add to PDF” under any answer to add it here)</span></div>
-      <div class="part-list" id="p-list"></div>
-      <p class="small muted" id="p-status" role="status"></p>
-      <button class="btn primary wide" type="submit" id="p-make">${icons.download} Make PDF</button>
-      <button class="btn wide" type="button" id="p-clear">Start a new assignment</button>
-    </form>`;
-  const list = $('#p-list', body);
-  const status = $('#p-status', body);
-  const bind = (id: string, key: 'title' | 'subtitle' | 'author') =>
-    ($<HTMLInputElement>(id, body).oninput = (e) => {
-      a[key] = (e.target as HTMLInputElement).value;
-      save();
-    });
-  bind('#p-title', 'title');
-  bind('#p-sub', 'subtitle');
-  bind('#p-author', 'author');
-  $<HTMLInputElement>('#p-cover', body).onchange = (e) => {
-    a.cover = (e.target as HTMLInputElement).checked;
-    save();
-  };
-  const render = () => {
-    list.innerHTML = a.parts.length
-      ? a.parts
-          .map(
-            (p, i) => `<div class="part-row" data-i="${i}">
-          <span class="part-n">${i + 1}</span>
-          <span class="part-txt"><input class="part-head" value="${esc(p.heading)}" aria-label="Heading of part ${i + 1}" />
-            <span class="small muted">${esc(p.content.replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').slice(0, 90))}… · ${p.content.split(/\s+/).length} words</span></span>
-          <span class="part-btns">
-            <button type="button" class="icon-btn" data-up aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icons.up}</button>
-            <button type="button" class="icon-btn" data-down aria-label="Move down" ${i === a.parts.length - 1 ? 'disabled' : ''}>${icons.down}</button>
-            <button type="button" class="icon-btn" data-del aria-label="Remove part ${i + 1}">${icons.trash}</button>
-          </span></div>`,
-          )
-          .join('')
-      : `<p class="small muted center">Nothing added yet. Ask Theo AI a question, then tap <b>Add to PDF</b> under the answer.</p>`;
-    $<HTMLButtonElement>('#p-make', body).disabled = !a.parts.length;
-    list.querySelectorAll<HTMLElement>('.part-row').forEach((row) => {
-      const i = Number(row.dataset.i);
-      $<HTMLInputElement>('.part-head', row).oninput = (e) => {
-        a.parts[i].heading = (e.target as HTMLInputElement).value;
-        save();
-      };
-      const move = (d: number) => {
-        const [p] = a.parts.splice(i, 1);
-        a.parts.splice(i + d, 0, p);
-        save();
-        render();
-      };
-      $<HTMLButtonElement>('[data-up]', row).onclick = () => move(-1);
-      $<HTMLButtonElement>('[data-down]', row).onclick = () => move(1);
-      $<HTMLButtonElement>('[data-del]', row).onclick = () => {
-        a.parts.splice(i, 1);
-        save();
-        render();
-      };
-    });
-  };
-  render();
-  $<HTMLButtonElement>('#p-clear', body).onclick = async () => {
-    if (a.parts.length && !confirm('Start a new assignment? The parts added so far will be removed.')) return;
-    Object.assign(a, { title: 'Assignment', subtitle: '', parts: [] } satisfies Partial<Assignment>);
-    await save();
-    pdf(body);
-  };
-  $<HTMLFormElement>('#pdf-form', body).onsubmit = async (e) => {
-    e.preventDefault();
-    if (!a.parts.length) return;
-    const btn = $<HTMLButtonElement>('#p-make', body);
-    btn.disabled = true;
-    status.className = 'small muted';
-    status.textContent = 'Making the PDF…';
-    try {
-      const blob = await makePdf(a);
-      const how = await savePdf(blob, a.title);
-      status.className = 'small ok';
-      status.textContent =
-        how === 'shared' ? 'PDF ready. Choose where to save or send it.' : 'PDF saved to your Downloads folder.';
-    } catch (err: any) {
-      status.className = 'small bad';
-      status.textContent = `Could not make the PDF: ${err?.message ?? err}`;
-    } finally {
-      btn.disabled = false;
+// ---------------- Private chat (see chat/chat-view.ts) ----------------
+let unreadFn: ((n: number) => void) | undefined;
+export const onChatUnread = (fn: (n: number) => void) => (unreadFn = fn);
+async function shareText(text: string): Promise<boolean> {
+  try {
+    if (onAndroid()) {
+      const { Share } = await import('@capacitor/share');
+      await Share.share({ title: 'Private chat invite', text, dialogTitle: 'Send the invite' });
+      return true;
     }
-  };
+    if (navigator.share) {
+      await navigator.share({ text });
+      return true;
+    }
+  } catch {
+    /* closed or not available: copy instead */
+  }
+  return false;
 }
+const chat = (body: HTMLElement) => chatView(body, { defaultName: `Br. ${STU.name}`, onUnread: unreadFn, share: (t) => shareText(t) });
+
+// ---------------- PDF maker (see pdf-view.ts) ----------------
+const pdf = (body: HTMLElement) => pdfEditor(body);
 
 // ---------------- Scan ----------------
 function scan(body: HTMLElement) {

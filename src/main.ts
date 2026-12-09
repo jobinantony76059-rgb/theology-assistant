@@ -12,7 +12,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
 import { fillLogos } from './logo';
 import { addPart } from './tools/pdf';
-import { initTools, openTools, closeTools, toolsOpen, type SendOptions } from './tools/tools-view';
+import { initTools, openTools, closeTools, toolsOpen, onChatUnread, type SendOptions } from './tools/tools-view';
 import { searchBooks } from './tools/books';
 import type { Passage } from './library/library';
 
@@ -731,6 +731,20 @@ async function startApp() {
   initTools({ send: (t, o) => send(t, o), busy: () => !!controller });
   $('tools-btn').addEventListener('click', () => openTools());
   $('scan-btn').addEventListener('click', () => openTools('scan'));
+  // Private chat: a dot in the menu when a teacher has written.
+  const dot = $('pchat-dot');
+  onChatUnread((n) => (dot.hidden = n === 0));
+  $('open-pchat').addEventListener('click', () => {
+    closeDrawer();
+    openTools('chat');
+  });
+  const checkChats = async () => {
+    const { getMe, getRooms, pollAll } = await import('./chat/chat');
+    if (toolsOpen() || !(await getRooms()).length) return;
+    dot.hidden = (await pollAll(await getMe(`Br. ${STUDENT.name}`))) === 0;
+  };
+  setTimeout(checkChats, 2500);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkChats().catch(() => {}));
 }
 
 // ---------------- Opening animation ----------------
