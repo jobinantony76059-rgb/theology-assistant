@@ -7,7 +7,7 @@ type Mode = 'signin' | 'signup' | 'forgot' | 'recovery';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const PRIVACY =
-  '🔒 Your chats, private messages and questions stay on your device. The app shares only your name, email and how many questions you ask (a number), so your institution can see the app is being used.';
+  '🔒 Your chats, private messages and questions stay on your device. The app shares only your name, email, app version, device type, when you last used it and how many questions you ask (a number, never the words).';
 
 export function showAccount(root: HTMLElement, onDone: () => void, mode: Mode = 'signin', note = '') {
   const field = (id: string, label: string, type = 'text', extra = '') =>

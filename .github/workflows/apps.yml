@@ -92,5 +92,9 @@ jobs:
           mkdir out
           cp dl/android-apk/*.apk "out/TheoAI-$V.apk"
           cp dl/windows-installer/*.exe "out/TheoAI-$V-setup.exe"
-          gh release create "v$V" out/* --repo "${{ github.repository }}" --title "Theo AI $V" \
-            --notes "Phone app: TheoAI-$V.apk · Laptop app: TheoAI-$V-setup.exe" --target "${{ github.sha }}"
+          if gh release view "v$V" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "v$V" out/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "v$V" out/* --repo "${{ github.repository }}" --title "Theo AI $V" \
+              --notes "Phone app: TheoAI-$V.apk · Laptop app: TheoAI-$V-setup.exe" --target "${{ github.sha }}"
+          fi

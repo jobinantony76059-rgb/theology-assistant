@@ -20,11 +20,17 @@ export const SUPABASE_URL = '';
 export const SUPABASE_KEY = '';
 /** The public GitHub repository where each build is published (used for update links). */
 export const RELEASES_REPO = 'jobinantony76059-rgb/theology-assistant';
+/** The website address (used for "reset your password" links, which must open in a browser). */
+export const WEB_URL = 'https://jobinantony76059-rgb.github.io/theology-assistant/';
+/** Accounts that keep the original personal gift profile below (match on the surname or these emails). */
+export const OWNER_MATCH = { surname: 'Padinyaredath', emails: [] as string[] };
 
 // Who the app is made for. Theo uses this to greet him and to answer personally.
 // (Check the spelling of the names here; you can change them any time.)
 export const STUDENT = {
   /** What Theo calls him. */
+  him: 'him',
+  his: 'his',
   name: 'Sonu',
   fullName: 'Brother Sonu Padinyaredath Puttambarapu',
   about:
@@ -35,7 +41,7 @@ export const STUDENT = {
 // System prompt from the theology-study-assistant skill (word for word).
 export const systemPrompt = () =>
   `Your name is Theo AI. You were made as a personal gift for ${STUDENT.fullName}, ${STUDENT.about} ` +
-  `Call him ${STUDENT.name} now and then, warmly (not in every message). If asked who you are, say you are Theo AI, his own ` +
+  `Call ${STUDENT.him} ${STUDENT.name} now and then, warmly (not in every message). If asked who you are, say you are Theo AI, ${STUDENT.his} own ` +
   'theology study assistant. ' +
   'You are a theology and philosophy study assistant for a Catholic seminarian. ' +
   'Always answer the question directly and helpfully in a natural voice. ' +
@@ -80,7 +86,7 @@ const offlineBase = () =>
   `You are Theo AI, the Catholic theology study assistant of ${STUDENT.name}, a seminarian. ` +
   'Be faithful to Catholic teaching. The current Pope is Leo XIV. Never put Bible verses or sayings in quotation marks ' +
   '(you may misremember them): explain the idea in your own words and name only the book, for example "(see Acts 2)". ' +
-  'Use simple, clear English and Markdown (headings, bullet points). Only when the user asks who you are, say you are Theo AI, his theology study assistant. ';
+  `Use simple, clear English and Markdown (headings, bullet points). Only when the user asks who you are, say you are Theo AI, ${STUDENT.his} theology study assistant. `;
 
 /** Words that mean the user wants a long piece of writing (an assignment, essay, notes…). */
 const LONG_WORDS =

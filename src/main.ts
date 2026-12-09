@@ -4,7 +4,7 @@ import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { OWNER_MATCH, STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -99,12 +99,17 @@ const ORIGINAL = { ...STUDENT };
 /** Greet and answer the signed-in person by name (the original gift settings stay for Sonu's own account). */
 function applyAccount(a: Account | null) {
   if (!a || !a.name.trim()) return;
-  if (a.name.toLowerCase().includes(ORIGINAL.name.toLowerCase())) return void Object.assign(STUDENT, ORIGINAL);
+  const owner = a.name.toLowerCase().includes(OWNER_MATCH.surname.toLowerCase()) || OWNER_MATCH.emails.includes(a.email.toLowerCase());
+  if (owner) return void Object.assign(STUDENT, ORIGINAL);
+  const her = /^(sr|ms|mrs|miss)\.?$/i.test(a.title.trim());
+  const him = /^(br|fr|dn|mr|rev)\.?$/i.test(a.title.trim());
   const first = a.name.trim().split(/\s+/)[0];
   Object.assign(STUDENT, {
     name: first,
     fullName: [a.title, a.name.trim()].filter(Boolean).join(' '),
     about: a.institution ? `a student of ${a.institution}.` : 'a theology student.',
+    him: her ? 'her' : him ? 'him' : 'them',
+    his: her ? 'her' : him ? 'his' : 'their',
   });
 }
 
@@ -142,7 +147,7 @@ function showUpdate(r: { version: string; notes: string; apk_url: string; exe_ur
     </div>`;
   document.body.append(el);
   el.querySelector<HTMLButtonElement>('#up-later')!.onclick = () => {
-    localStorage.setItem('ta-update-skip', r.version);
+    localStorage.setItem('ta-update-later', String(Date.now() + 86400000));
     el.remove();
   };
   el.querySelector<HTMLAnchorElement>('#up-go')!.addEventListener('click', () => setTimeout(() => el.remove(), 500));

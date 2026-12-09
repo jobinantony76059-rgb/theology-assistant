@@ -26,11 +26,14 @@ Everything here is **free** (Supabase free plan).
 
 ## Step 3: Email settings
 
-1. On the left, click **Authentication**, then **Sign In / Providers**, then **Email**.
-2. Turn **off** "Confirm email" and click **Save**.
-   (Then people can start using the app straight after creating an account. If you prefer email confirmation,
-   leave it on and set the **Site URL** under *Authentication → URL Configuration* to
-   `https://jobinantony76059-rgb.github.io/theology-assistant/`.)
+1. On the left, click **Authentication**, then **URL Configuration**.
+   - **Site URL:** `https://jobinantony76059-rgb.github.io/theology-assistant/`
+   - Under **Redirect URLs**, click *Add URL* and add both:
+     `https://jobinantony76059-rgb.github.io/theology-assistant/` and
+     `https://jobinantony76059-rgb.github.io/theology-assistant/admin.html`
+   - Click **Save**. (This makes "Forgot password?" emails open the right page, also from the phone.)
+2. Click **Sign In / Providers**, then **Email**. Turn **off** "Confirm email" and click **Save**.
+   (Then people can start using the app straight after creating an account.)
 
 > The free plan sends only a few emails per hour (used for "Forgot password"). That is enough for a seminary.
 
@@ -48,7 +51,7 @@ Claude puts them in `src/config.ts`, builds the new APK and laptop app, and the 
 
 ## Step 5: Make yourself the creator (admin)
 
-1. Open Theo AI (or the dashboard page below) and **Create an account** with your own email.
+1. Open the Theo AI app (phone, laptop or website) and tap **Create an account** with your own email.
 2. In Supabase, open **SQL Editor → New query** and paste these two lines, with your email in place of `YOUR-EMAIL`:
 
    ```sql
@@ -78,10 +81,11 @@ so they cannot be seen in the dashboard, not even by you. Only accounts, numbers
 
 1. They install the app and tap **Create an account** (name, email, password).
 2. They type the **institution code** you gave their seminary. A correct code approves them straight away.
-   (Without a code, you can approve them in **People**.)
+   (Without a code, you can approve them in **People**. Unticking someone there blocks them, even if they know the code.)
 3. Their own password protects their app. "Forgot password?" sends them a reset email.
 
-Br. Sonu: when he creates his account with his name, the app keeps greeting him personally as before.
+Br. Sonu: when he creates his account with his full name (including Padinyaredath), the app keeps his personal profile as before.
+Everyone else is greeted by their own name (and sisters are addressed as "her").
 
 ## Publishing an update
 

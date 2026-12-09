@@ -27,6 +27,7 @@ create table if not exists public.profiles (
   title text not null default '',          -- Br., Fr., Sr., Dr. …
   institution_id uuid references public.institutions on delete set null,
   approved boolean not null default false,
+  blocked boolean not null default false,  -- set by the creator; a blocked person cannot re-join
   app_version text,
   platform text,
   last_seen timestamptz,
@@ -79,6 +80,8 @@ create table if not exists public.materials (
   created_at timestamptz not null default now()
 );
 
+alter table public.profiles add column if not exists blocked boolean not null default false;
+
 -- ---------- Helper checks (run with owner rights, so policies don't loop) ----------
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -92,7 +95,7 @@ $$;
 
 create or replace function public.is_approved() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select approved from public.profiles where id = auth.uid()), false);
+  select coalesce((select approved and not blocked from public.profiles where id = auth.uid()), false);
 $$;
 
 -- Something published for "everyone" or for my institution, and I am approved.
@@ -122,7 +125,7 @@ create trigger on_auth_user_created after insert on auth.users
 create or replace function public.get_me() returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'id', p.id, 'email', p.email, 'name', p.name, 'title', p.title, 'approved', p.approved,
+    'id', p.id, 'email', p.email, 'name', p.name, 'title', p.title, 'approved', p.approved and not p.blocked,
     'institution', i.name, 'admin', public.is_admin())
   from public.profiles p left join public.institutions i on i.id = p.institution_id
   where p.id = auth.uid();
@@ -145,7 +148,8 @@ declare inst public.institutions;
 begin
   select * into inst from public.institutions where upper(join_code) = upper(trim(p_code));
   if inst.id is null then return null; end if;
-  update public.profiles set institution_id = inst.id, approved = true where id = auth.uid();
+  update public.profiles set institution_id = inst.id, approved = true where id = auth.uid() and not blocked;
+  if not found then return null; end if;
   return inst.name;
 end $$;
 

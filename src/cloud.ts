@@ -3,7 +3,10 @@
 // messages and AI questions/answers stay on the device.
 // The Supabase library is loaded only when needed, so the app starts and answers as fast as before.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { SUPABASE_KEY, SUPABASE_URL } from './config';
+import { SUPABASE_KEY, SUPABASE_URL, WEB_URL } from './config';
+
+/** Email links must open the website (the phone and laptop apps have no web address of their own). */
+const back = (page = '') => (location.hostname.endsWith('github.io') ? location.origin + location.pathname : WEB_URL + page);
 import type { Settings } from './settings';
 import type { CloudId } from './providers/types';
 
@@ -85,7 +88,7 @@ export async function signUp(o: { name: string; title: string; email: string; pa
   const { data, error } = await c.auth.signUp({
     email: o.email.trim(),
     password: o.password,
-    options: { data: { name: o.name.trim(), title: o.title.trim() }, emailRedirectTo: location.origin + location.pathname },
+    options: { data: { name: o.name.trim(), title: o.title.trim() }, emailRedirectTo: back() },
   });
   if (error) throw new Error(nice(error));
   if (!data.session) {
@@ -108,7 +111,7 @@ export async function joinInstitution(code: string): Promise<string | null> {
 
 export async function resetPassword(email: string) {
   const c = await client();
-  const { error } = await c.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname });
+  const { error } = await c.auth.resetPasswordForEmail(email.trim(), { redirectTo: back() });
   if (error) throw new Error(nice(error));
 }
 
@@ -214,7 +217,7 @@ export async function checkUpdate(): Promise<(Release & { platform: string }) | 
   const { data } = await c.from('releases').select('version,notes,apk_url,exe_url,created_at').order('created_at', { ascending: false }).limit(1);
   const r = data?.[0] as Release | undefined;
   if (!r || !newer(r.version, version)) return null;
-  if (localStorage.getItem('ta-update-skip') === r.version) return null;
+  if (Number(localStorage.getItem('ta-update-later') ?? 0) > Date.now()) return null;
   return { ...r, platform };
 }
 

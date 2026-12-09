@@ -19,7 +19,7 @@ const ago = (t?: string | null) => {
 const day = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
 
 interface Profile {
-  id: string; email: string; name: string; title: string; institution_id: string | null; approved: boolean;
+  id: string; email: string; name: string; title: string; institution_id: string | null; approved: boolean; blocked?: boolean;
   app_version: string | null; platform: string | null; last_seen: string | null; created_at: string;
 }
 interface Inst { id: string; name: string; join_code: string }
@@ -125,7 +125,7 @@ const check = (error: { message: string } | null) => {
 // ---------------- Overview ----------------
 async function overview(body: HTMLElement) {
   const [{ data: ps }, { data: us }] = await Promise.all([
-    sb.from('profiles').select('id,approved,app_version,platform,last_seen'),
+    sb.from('profiles').select('id,approved,blocked,app_version,platform,last_seen'),
     sb.from('usage').select('user_id,day,questions,tools').gte('day', day(29)),
   ]);
   const p = (ps ?? []) as Profile[];
@@ -137,7 +137,7 @@ async function overview(body: HTMLElement) {
   const days = Array.from({ length: 14 }, (_, i) => day(13 - i));
   const per = days.map((d) => u.filter((x) => x.day === d).reduce((n, x) => n + x.questions + x.tools, 0));
   const max = Math.max(1, ...per);
-  const waiting = p.filter((x) => !x.approved).length;
+  const waiting = p.filter((x) => !x.approved && !x.blocked).length;
   body.innerHTML = `
     <div class="ad-stats">
       ${stat(p.length, 'People with accounts')}${stat(active, 'Used the app in the last 7 days')}
@@ -173,13 +173,13 @@ async function people(body: HTMLElement) {
           <td><select data-inst="${x.id}" aria-label="Institution"><option value="">None</option>${insts
             .map((i) => `<option value="${i.id}" ${i.id === x.institution_id ? 'selected' : ''}>${esc(i.name)}</option>`)
             .join('')}</select></td>
-          <td><label class="ad-switch"><input type="checkbox" data-ok="${x.id}" ${x.approved ? 'checked' : ''} /><span>${x.approved ? 'Yes' : 'No'}</span></label></td>
+          <td><label class="ad-switch"><input type="checkbox" data-ok="${x.id}" ${x.approved && !x.blocked ? 'checked' : ''} /><span>${x.blocked ? 'Blocked' : x.approved ? 'Yes' : 'No'}</span></label></td>
           <td class="small">${esc(x.platform ?? '')} ${esc(x.app_version ?? '')}</td>
           <td class="small">${ago(x.last_seen)}</td>
           <td>${q.get(x.id) ?? 0}</td></tr>`,
         )
         .join('')}</tbody></table></div>
-    <p class="small muted">Approved people can use shared AI keys, institution files and announcements. Untick to block someone.</p>`;
+    <p class="small muted">Approved people can use shared AI keys, institution files and announcements. Untick to block someone (a blocked person cannot re-join with the code).</p>`;
   body.querySelector<HTMLInputElement>('#ad-q')!.oninput = (e) => {
     const t = (e.target as HTMLInputElement).value.toLowerCase();
     body.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((r) => (r.hidden = !r.dataset.s!.includes(t)));
@@ -187,9 +187,9 @@ async function people(body: HTMLElement) {
   body.querySelectorAll<HTMLInputElement>('[data-ok]').forEach(
     (c) =>
       (c.onchange = async () => {
-        const { error } = await sb.from('profiles').update({ approved: c.checked }).eq('id', c.dataset.ok!);
+        const { error } = await sb.from('profiles').update({ approved: c.checked, blocked: !c.checked }).eq('id', c.dataset.ok!);
         if (error) return alert(error.message);
-        c.nextElementSibling!.textContent = c.checked ? 'Yes' : 'No';
+        c.nextElementSibling!.textContent = c.checked ? 'Yes' : 'Blocked';
       }),
   );
   body.querySelectorAll<HTMLSelectElement>('[data-inst]').forEach(
@@ -293,7 +293,7 @@ async function keys(body: HTMLElement) {
       <label class="acc-field"><span>Note (optional)</span><input id="no" placeholder="e.g. Seminary key, renew in June" /></label>
       <button class="btn primary" type="submit">Share key</button>
       <p class="small muted">Approved people who have no key of their own will use it automatically. Note: everyone shares this key's free limit,
-        and a determined person could copy it from their own device, so share only free keys.</p>
+        and a determined person could copy it from their own device, so share only free keys. Keep any "log prompts" or history setting of the AI service turned off, so people's questions stay private.</p>
     </form>
     <div class="ad-cards">${(data ?? [])
       .map(
