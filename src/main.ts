@@ -752,7 +752,9 @@ async function startApp() {
   let checking = false;
   const checkChats = async () => {
     const chat = await import('./chat/chat');
-    if (checking || (toolsOpen() && !document.hidden) || !(await chat.getRooms()).length) return;
+    if (!(await chat.getRooms()).length) return;
+    import('./chat/call').then((c) => c.watchCalls(`Br. ${STUDENT.name}`)).catch(() => {});
+    if (checking || (toolsOpen() && !document.hidden)) return;
     checking = true;
     try {
       const me = await chat.getMe(`Br. ${STUDENT.name}`);

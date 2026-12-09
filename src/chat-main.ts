@@ -4,6 +4,7 @@ import './style.css';
 import { chatView } from './chat/chat-view';
 import { normCode } from './chat/chat';
 import { fillLogos } from './logo';
+import { watchCalls } from './chat/call';
 
 fillLogos();
 
@@ -27,5 +28,7 @@ function open() {
   chatView(root, { defaultName: '', openCode: code, share });
 }
 open();
+watchCalls();
+setInterval(() => watchCalls(), 30_000);
 // A second invite link opened in the same tab.
 addEventListener('hashchange', () => location.hash.includes('c=') && open());

@@ -863,3 +863,51 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 .pc-lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; animation: fade 0.2s var(--ease) both; }
 .pc-lightbox img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; border-radius: 8px; }
 .pc-lightbox-bar { display: flex; gap: 10px; }
+
+/* ---------------- Voice call ---------------- */
+.call-screen {
+  position: fixed; inset: 0; z-index: 400; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  animation: call-in 0.28s var(--ease);
+}
+.call-card {
+  width: min(360px, calc(100vw - 32px)); padding: 40px 24px 28px; border-radius: var(--r-xl);
+  background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column;
+  align-items: center; gap: 8px; text-align: center; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.call-av {
+  width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 10px;
+  background: var(--white); color: var(--black); font-size: 40px; font-weight: 600; position: relative;
+}
+.call-screen.ringing .call-av::before, .call-screen.ringing .call-av::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--white);
+  animation: call-pulse 2s var(--ease) infinite;
+}
+.call-screen.ringing .call-av::after { animation-delay: 1s; }
+.call-name { font-size: 22px; font-weight: 600; color: var(--text); }
+.call-state { color: var(--text-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.call-note { color: var(--muted); margin: 6px 0 18px; }
+.call-btns { display: flex; gap: 22px; justify-content: center; }
+.call-btn {
+  width: 60px; height: 60px; border-radius: 50%; border: 1px solid var(--border-strong); display: grid; place-items: center;
+  background: var(--surface-3); color: var(--text); cursor: pointer; transition: transform 0.15s var(--ease), background 0.15s;
+}
+.call-btn:hover { transform: scale(1.06); }
+.call-btn:active { transform: scale(0.94); }
+.call-btn:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
+.call-btn svg { width: 24px; height: 24px; }
+.call-btn[aria-pressed='true'] { background: var(--white); color: var(--black); }
+.call-btn.end { background: #e5484d; border-color: #e5484d; color: #fff; }
+.call-btn.end svg { transform: rotate(135deg); }
+.call-btn.ok { background: #30a46c; border-color: #30a46c; color: #fff; display: none; }
+.call-screen.ringing .call-btn.ok { display: grid; animation: call-nudge 1.4s var(--ease) infinite; }
+.call-screen.ringing .call-btn.mute { display: none; }
+.call-screen.ended .call-card { opacity: 0.7; transition: opacity 0.3s; }
+.call-btn:disabled { cursor: default; transform: none; }
+.pc-calllog svg { width: 13px; height: 13px; vertical-align: -2px; }
+@keyframes call-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes call-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes call-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .call-screen, .call-screen.ringing .call-av::before, .call-screen.ringing .call-av::after, .call-screen.ringing .call-btn.ok { animation: none; }
+}

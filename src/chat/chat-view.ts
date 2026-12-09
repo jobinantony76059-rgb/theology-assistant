@@ -1,6 +1,7 @@
 // The private chat screens: the list of chats (with tasks due soon), making or joining a code,
 // and one conversation with two tabs: Chat (messages, photos, videos, files, voice) and Tasks (to-do list with due dates).
 // Used inside Theo AI (Private chat) and on its own page (chat.html) for teachers and guides.
+import { canCall, startCall, watchCalls } from './call';
 import { icons } from '../icons';
 import { askNotify } from '../native';
 import {
@@ -215,6 +216,7 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
         <span class="pc-avatar" id="pc-av">${esc(initial(roomTitle(r, me)))}</span>
         <div class="pc-head-txt"><b id="pc-title">${esc(roomTitle(r, me))}</b>
           <span class="small muted" id="pc-state">Connecting…</span></div>
+        ${canCall() ? `<button class="icon-btn" type="button" id="pc-call" aria-label="Voice call">${icons.phone}</button>` : ''}
         <button class="icon-btn" type="button" id="pc-invite" aria-label="Share the code">${icons.share}</button>
         <button class="icon-btn" type="button" id="pc-more" aria-label="Chat options" aria-expanded="false">${icons.settings}</button>
       </div>
@@ -334,6 +336,7 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
     lastDay = day;
     const who = m.from === me.device ? 'You' : esc(m.name);
     if (m.kind === 'hello') return `${sep}<div class="pc-sys">${who} joined the chat · ${time(m.ts)}</div>`;
+    if (m.kind === 'call') return `${sep}<div class="pc-sys pc-calllog">${icons.phone} ${esc(m.text)} · ${time(m.ts)}</div>`;
     if (m.kind === 'task-update' || m.kind === 'task-delete') {
       const t = all.find((x) => x.task?.id === m.update?.taskId)?.task;
       const what = m.kind === 'task-delete' ? 'removed the task' : m.update?.done ? 'finished' : 'reopened';
@@ -679,6 +682,9 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
   };
   $<HTMLButtonElement>('#pc-copy', body).onclick = (e) => copy(e.currentTarget as HTMLElement);
   $<HTMLButtonElement>('#pc-invite', body).onclick = () => shareInvite();
+  const callBtn = body.querySelector<HTMLButtonElement>('#pc-call');
+  if (callBtn) callBtn.onclick = () => startCall(r.code, roomTitle(r, me));
+  watchCalls(me.name);
   body.querySelector<HTMLButtonElement>('[data-share]')?.addEventListener('click', (e) => shareInvite(e.currentTarget as HTMLElement));
   body.querySelector<HTMLButtonElement>('[data-copy]')?.addEventListener('click', (e) => copy(e.currentTarget as HTMLElement));
   $<HTMLButtonElement>('#pc-rename', body).onclick = async () => {

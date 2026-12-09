@@ -19,7 +19,7 @@ export interface Msg {
   name: string;
   text: string;
   ts: number;
-  kind?: 'msg' | 'hello' | 'task' | 'task-update' | 'task-delete' | 'file' | 'voice';
+  kind?: 'msg' | 'hello' | 'task' | 'task-update' | 'task-delete' | 'file' | 'voice' | 'call' | 'signal';
   /** A task (to-do) given in the chat. */
   task?: { id: string; title: string; note?: string; due?: string };
   /** Ticking a task done / not done. */
@@ -218,6 +218,7 @@ export function tasksOf(msgs: Msg[], me: Me): Task[] {
 export function preview(m: Msg): string {
   if (m.kind === 'task') return `New task: ${m.task?.title ?? ''}`;
   if (m.kind === 'voice') return '🎤 Voice message';
+  if (m.kind === 'call') return '📞 ' + m.text;
   if (m.kind === 'file' && m.file) {
     const what = m.file.mime.startsWith('image/') ? '📷 Photo' : m.file.mime.startsWith('video/') ? '🎬 Video' : `📎 ${m.file.name}`;
     return m.text ? `${what}: ${m.text}` : what;
@@ -423,4 +424,66 @@ export function listen(code: string, me: Me, onNew: (m: Msg[]) => void, onState:
     es?.close();
     document.removeEventListener('visibilitychange', onVisible);
   };
+}
+
+// ---------------- Voice-call signals ----------------
+// Call set-up messages go to a separate topic, so they never appear in the chat history or wake the phone.
+// They are locked with the room key like every message; the call audio itself goes directly between the devices.
+const callTopic = async (code: string) => (await roomKeys(code)).topic + 'c';
+
+export async function sendSignal(code: string, me: Me, data: Record<string, unknown>) {
+  const m: Msg = { id: crypto.randomUUID(), from: me.device, name: me.name, text: JSON.stringify(data), ts: Date.now(), kind: 'signal' };
+  const res = await fetch(`${RELAY}/${await callTopic(code)}`, { method: 'POST', body: await lock(code, m) });
+  if (!res.ok) throw new Error(`Relay error ${res.status}`);
+}
+
+/** Listen for call signals in every chat while the app is open. Returns a function that stops listening. */
+export function listenSignals(me: Me, onSignal: (code: string, m: Msg, data: Record<string, unknown>) => void): { stop: () => void; refresh: () => void } {
+  let es: EventSource | null = null;
+  let stopped = false;
+  let current = '';
+  const seen = new Set<string>();
+  const open = async (force = false) => {
+    if (stopped) return;
+    const rooms = await getRooms();
+    const topics = await Promise.all(rooms.map(async (r) => [await callTopic(r.code), r.code] as const));
+    const key = topics.map((t) => t[0]).join(',');
+    if (!force && key === current && es && es.readyState !== EventSource.CLOSED) return;
+    es?.close();
+    es = null;
+    current = key;
+    if (!topics.length || document.visibilityState !== 'visible') return;
+    const byTopic = new Map(topics);
+    es = new EventSource(`${RELAY}/${key}/sse?since=40s`);
+    es.onmessage = async (ev) => {
+      try {
+        const e = JSON.parse(ev.data) as RelayEvent & { topic?: string };
+        if (e.event !== 'message' || seen.has(e.id)) return;
+        seen.add(e.id);
+        const code = byTopic.get(e.topic ?? '');
+        if (!code) return;
+        const m = await unlock(code, e.message ?? '');
+        if (!m || m.kind !== 'signal' || m.from === me.device || Date.now() - m.ts > 45_000) return;
+        onSignal(code, m, JSON.parse(m.text));
+      } catch {
+        /* ignore */
+      }
+    };
+  };
+  const onVisible = () => (document.visibilityState === 'visible' ? open(true) : (es?.close(), (es = null)));
+  document.addEventListener('visibilitychange', onVisible);
+  open();
+  return {
+    stop: () => {
+      stopped = true;
+      es?.close();
+      document.removeEventListener('visibilitychange', onVisible);
+    },
+    refresh: () => void open(),
+  };
+}
+
+/** Add a line like "Voice call · 3:12" to the chat history (sent like a message, so both sides see it). */
+export async function logCall(code: string, me: Me, text: string) {
+  return send(code, me, text, 'call');
 }
