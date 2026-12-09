@@ -19,7 +19,9 @@ export interface Msg {
   name: string;
   text: string;
   ts: number;
-  kind?: 'msg' | 'hello' | 'task' | 'task-update' | 'task-delete' | 'file' | 'voice' | 'call' | 'signal';
+  kind?: 'msg' | 'hello' | 'task' | 'task-update' | 'task-delete' | 'file' | 'voice' | 'call' | 'signal' | 'react';
+  /** A reaction (👍 ❤️ …) to another message; an empty emoji takes it back. */
+  react?: { msgId: string; emoji: string };
   /** A task (to-do) given in the chat. */
   task?: { id: string; title: string; note?: string; due?: string };
   /** Ticking a task done / not done. */
@@ -225,7 +227,7 @@ export function preview(m: Msg): string {
   }
   return m.text;
 }
-const quiet = (m: Msg) => m.kind === 'hello' || m.kind === 'task-update' || m.kind === 'task-delete';
+const quiet = (m: Msg) => m.kind === 'hello' || m.kind === 'task-update' || m.kind === 'task-delete' || m.kind === 'react';
 
 /** Save new messages; returns the ones not seen before. */
 async function store(code: string, incoming: Msg[], lastId: string | undefined, me: Me, viewing: boolean): Promise<Msg[]> {
@@ -280,6 +282,28 @@ export async function send(code: string, me: Me, text: string, kind: Msg['kind']
     out.push(m);
   }
   await store(code, out, undefined, me, true);
+  return out;
+}
+
+/** React to a message (or take the reaction back with an empty emoji). Older apps show the text instead. */
+export async function sendReact(code: string, me: Me, msgId: string, emoji: string, about: string): Promise<Msg> {
+  const text = emoji ? `${emoji} reacted to “${about.slice(0, 40)}”` : 'removed a reaction';
+  const m: Msg = { id: crypto.randomUUID(), from: me.device, name: me.name, text, ts: Date.now(), kind: 'react', react: { msgId, emoji } };
+  await post(code, m);
+  await store(code, [m], undefined, me, true);
+  return m;
+}
+
+/** Reactions per message: message id → (device → emoji), latest wins. */
+export function reactionsOf(msgs: Msg[]): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  for (const m of msgs) {
+    if (m.kind !== 'react' || !m.react) continue;
+    const per = out.get(m.react.msgId) ?? new Map<string, string>();
+    if (m.react.emoji) per.set(m.from, m.react.emoji);
+    else per.delete(m.from);
+    out.set(m.react.msgId, per);
+  }
   return out;
 }
 

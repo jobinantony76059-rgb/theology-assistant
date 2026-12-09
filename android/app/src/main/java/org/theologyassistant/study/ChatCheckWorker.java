@@ -95,6 +95,8 @@ public class ChatCheckWorker extends Worker {
                 case "task": text = "New task: " + m.optJSONObject("task").optString("title", ""); break;
                 case "task-update": continue;
                 case "task-delete": continue;
+                case "react": continue;
+                case "signal": continue;
                 case "file": text = describeFile(m); break;
                 case "voice": text = "🎤 Voice message"; break;
                 default: text = m.optString("text", "");

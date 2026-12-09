@@ -27,7 +27,7 @@ export interface SendOptions {
 }
 type Send = (text: string, opts: SendOptions) => void;
 
-type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources' | 'chat' | 'calendar';
+type View = 'home' | 'homily' | 'summary' | 'tone' | 'files' | 'pdf' | 'scan' | 'sources' | 'chat' | 'calendar' | 'slides' | 'design';
 const TITLES: Record<View, string> = {
   home: 'Tools',
   homily: 'Homily builder',
@@ -39,6 +39,8 @@ const TITLES: Record<View, string> = {
   sources: 'Source library',
   chat: 'Private chat',
   calendar: 'Church calendar',
+  slides: 'Slides maker',
+  design: 'Design studio',
 };
 
 let sendFn: Send;
@@ -98,7 +100,7 @@ function show(view: View) {
   $('#sheet-back').hidden = view === 'home';
   const body = $('#sheet-body');
   body.className = `sheet-body view-${view}`;
-  ({ home, homily, summary, tone, files, pdf, scan, sources, chat, calendar })[view](body);
+  ({ home, homily, summary, tone, files, pdf, scan, sources, chat, calendar, slides, design })[view](body);
   body.scrollTop = 0;
 }
 
@@ -106,6 +108,14 @@ function submit(text: string, opts: SendOptions) {
   if (isBusy()) return;
   closeTools();
   sendFn(text, opts);
+}
+
+// ---------------- Slides and design (loaded only when opened) ----------------
+function slides(body: HTMLElement) {
+  import('./slides').then((m) => m.slidesView(body));
+}
+function design(body: HTMLElement) {
+  import('./design').then((m) => m.designView(body));
 }
 
 // ---------------- Church calendar ----------------
@@ -123,6 +133,8 @@ function home(body: HTMLElement) {
     ['sources', 'book', 'Source library', 'Browse Church documents, the Bible, Fathers and books in the app'],
     ['scan', 'camera', 'Scan', 'Photo of a church object, icon, vestment or symbol: what is it?'],
     ['pdf', 'pdf', 'PDF maker', 'Make an assignment PDF: cover page, logos, pictures, layout'],
+    ['slides', 'slides', 'Slides maker', 'The AI writes a PowerPoint for your topic: edit, then download'],
+    ['design', 'brush', 'Design studio', 'Posters, notices, feast cards and quotes, with AI words'],
     ['chat', 'chat', 'Private chat', 'Chat one-to-one with a teacher or scholar using a private code'],
     ['files', 'file', 'My files', 'Add PDF, Word or text files to ask about them'],
   ];

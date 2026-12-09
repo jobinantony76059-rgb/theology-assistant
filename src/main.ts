@@ -6,7 +6,7 @@ import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { OWNER_MATCH, STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, lengthRule, trimToWords, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { OWNER_MATCH, STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, lengthRule, trimToWords, countWords, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -266,6 +266,12 @@ function metaNode(m: StoredMessage): HTMLElement {
     p.className = 'badge';
     p.textContent = m.provider;
     row.appendChild(p);
+  }
+  if (m.role === 'assistant' && m.content && !m.error) {
+    const wc = document.createElement('span');
+    wc.className = 'badge ghost';
+    wc.textContent = `${countWords(m.content)} words`;
+    row.appendChild(wc);
   }
   if (m.content && !m.error) {
     const copy = document.createElement('button');
@@ -582,7 +588,8 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   // The offline brain gets a very short request (phones read long requests slowly):
   // the previous exchange in brief, the question, and at most one short passage.
   // Tools (homily, summary…) and questions that ask for an assignment or essay get a long answer.
-  const rule = lengthRule(opts.display ?? text, !!opts.compact || !!opts.passages?.length);
+  const pick = localStorage.getItem('ta-len') ?? 'auto';
+  const rule = lengthRule((opts.display ?? text) + (pick === 'auto' ? '' : ' ' + pick), !!opts.compact || !!opts.passages?.length);
   const long = !rule.max;
   const offlineMessages: { role: 'user' | 'assistant'; content: string }[] = [];
   const prevA = recent.at(-2);
@@ -696,6 +703,23 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   node.replaceWith(finalNode);
   messagesEl().scrollTop = messagesEl().scrollHeight;
   await persist();
+}
+
+// ---------------- Answer length buttons ----------------
+function setupLength() {
+  const box = $('len-pick');
+  const paint = () => {
+    const cur = localStorage.getItem('ta-len') ?? 'auto';
+    box.querySelectorAll<HTMLButtonElement>('[data-len]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.len === cur)));
+  };
+  box.querySelectorAll<HTMLButtonElement>('[data-len]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        localStorage.setItem('ta-len', b.dataset.len!);
+        paint();
+      }),
+  );
+  paint();
 }
 
 // ---------------- Speak instead of typing ----------------
@@ -901,6 +925,7 @@ async function startApp() {
   $('tools-btn').addEventListener('click', () => openTools());
   $('scan-btn').addEventListener('click', () => openTools('scan'));
   setupMic();
+  setupLength();
   // Private chat: a dot in the menu when a teacher has written.
   const dot = $('pchat-dot');
   onChatUnread((n) => (dot.hidden = n === 0));

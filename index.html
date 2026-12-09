@@ -61,6 +61,9 @@
         <div id="messages" class="messages" aria-live="polite"></div>
 
         <div class="composer-wrap">
+          <div class="len-pick" id="len-pick" role="radiogroup" aria-label="Answer length">
+            <button type="button" role="radio" data-len="auto">Auto · 120</button><button type="button" role="radio" data-len="short">Short · 50</button><button type="button" role="radio" data-len="medium">Medium · 150</button><button type="button" role="radio" data-len="detailed">Detailed</button>
+          </div>
           <form id="composer" class="composer">
             <button id="tools-btn" type="button" class="tools-btn" aria-label="Tools: homily, summarize, writing, my files" title="Tools"><span data-icon="plus"></span></button>
             <button id="scan-btn" type="button" class="tools-btn" aria-label="Scan a photo: what is this?" title="Scan"><span data-icon="camera"></span></button>

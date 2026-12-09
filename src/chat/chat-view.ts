@@ -6,7 +6,7 @@ import { icons } from '../icons';
 import { askNotify } from '../native';
 import {
   addRoom, getFile, getMe, getMessages, getRooms, inviteLink, listen, MAX_FILE, newCode, normCode, prettyCode, removeRoom,
-  saveMe, send, sendFile, sendTask, tasksOf, updateRoom, type Me, type Msg, type Room, type Task,
+  preview, reactionsOf, saveMe, send, sendFile, sendReact, sendTask, tasksOf, updateRoom, type Me, type Msg, type Room, type Task,
 } from './chat';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -210,7 +210,7 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
   leaveChat();
   await updateRoom(r.code, (x) => (x.unread = 0));
   body.innerHTML = `
-    <div class="pc pc-room">
+    <div class="pc pc-room pc-full">
       <div class="pc-head">
         <button class="icon-btn" type="button" id="pc-back" aria-label="All chats">${icons.back}</button>
         <span class="pc-avatar" id="pc-av">${esc(initial(roomTitle(r, me)))}</span>
@@ -349,6 +349,7 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
     return `${sep}<div class="pc-msg ${mine ? 'mine' : 'theirs'}" data-id="${m.id}">
       ${mine ? '' : `<span class="pc-who">${esc(m.name)}</span>`}
       <div class="pc-bubble${m.kind === 'task' ? ' is-task' : ''}${media ? ' is-media' : ''}">${inner}</div>
+      <div class="pc-reacts" data-for="${m.id}">${reactHtml(m.id)}</div>
       <span class="pc-time">${time(m.ts)}</span></div>`;
   };
 
@@ -395,10 +396,69 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
     }
   };
 
+  // ---- reactions ----
+  const EMOJI = ['👍', '❤️', '🙏', '😂', '😮', '😢'];
+  let reacts = reactionsOf(all);
+  function reactHtml(id: string) {
+    const per = reacts.get(id);
+    if (!per?.size) return '';
+    const count = new Map<string, number>();
+    for (const e of per.values()) count.set(e, (count.get(e) ?? 0) + 1);
+    const mineE = per.get(me.device);
+    return [...count]
+      .map(([e, n]) => `<button type="button" class="pc-react${e === mineE ? ' me' : ''}" data-emoji="${e}" aria-label="${e} ${n}${e === mineE ? ', yours: tap to remove' : ''}">${e}${n > 1 ? ` <span>${n}</span>` : ''}</button>`)
+      .join('');
+  }
+  const paintReacts = (id: string) => {
+    const el = msgsEl.querySelector<HTMLElement>(`.pc-reacts[data-for="${id}"]`);
+    if (el) el.innerHTML = reactHtml(id);
+  };
+  const react = async (id: string, emoji: string) => {
+    const target = all.find((x) => x.id === id);
+    if (!target) return;
+    const mineNow = reacts.get(id)?.get(me.device);
+    const e = mineNow === emoji ? '' : emoji;
+    try {
+      const m = await sendReact(r.code, me, id, e, target.text || preview(target));
+      all.push(m);
+      shown.add(m.id);
+      reacts = reactionsOf(all);
+      paintReacts(id);
+    } catch (err: any) {
+      showError(String(err?.message ?? err));
+    }
+  };
+  const closePicker = () => body.querySelector('.pc-picker')?.remove();
+  msgsEl.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement;
+    const chip = t.closest<HTMLElement>('.pc-react');
+    if (chip) {
+      const id = chip.closest<HTMLElement>('.pc-reacts')!.dataset.for!;
+      return react(id, chip.dataset.emoji!);
+    }
+    if (t.closest('button, a, img, video, audio, input, label, .pc-taskcard')) return;
+    const msg = t.closest<HTMLElement>('.pc-msg');
+    closePicker();
+    if (!msg) return;
+    const id = msg.dataset.id!;
+    const pick = document.createElement('div');
+    pick.className = 'pc-picker';
+    pick.setAttribute('role', 'menu');
+    pick.innerHTML = EMOJI.map((e) => `<button type="button" role="menuitem" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('');
+    msg.appendChild(pick);
+    pick.onclick = (e2) => {
+      e2.stopPropagation();
+      const b = (e2.target as HTMLElement).closest<HTMLElement>('[data-e]');
+      if (b) react(id, b.dataset.e!);
+      closePicker();
+    };
+  });
+
   const renderAll = () => {
     lastDay = '';
     shown.clear();
-    const visible = all.filter((m) => m.kind !== undefined && m.kind !== 'msg' ? true : !!m.text);
+    reacts = reactionsOf(all);
+    const visible = all.filter((m) => m.kind === 'react' || m.kind === 'signal' ? false : m.kind !== undefined && m.kind !== 'msg' ? true : !!m.text);
     msgsEl.innerHTML = visible.length
       ? visible.map(bubble).join('')
       : `<p class="small muted center pc-empty">No messages yet. Say hello, share a file, or give a task.</p>`;
@@ -408,7 +468,14 @@ async function room(body: HTMLElement, r: Room, me: Me, opts: ChatViewOptions, o
     fillFiles(msgsEl);
   };
   const showNew = (ms: Msg[]) => {
-    const fresh = ms.filter((m) => !shown.has(m.id)).sort((a, b) => a.ts - b.ts);
+    let fresh = ms.filter((m) => !shown.has(m.id)).sort((a, b) => a.ts - b.ts);
+    const fr = fresh.filter((m) => m.kind === 'react' || m.kind === 'signal');
+    if (fr.length) {
+      fr.forEach((m) => shown.add(m.id));
+      reacts = reactionsOf(all);
+      fr.forEach((m) => m.react && paintReacts(m.react.msgId));
+      fresh = fresh.filter((m) => !fr.includes(m));
+    }
     if (!fresh.length) return;
     // A tick or removal changes earlier task cards: draw everything again.
     if (fresh.some((m) => m.kind === 'task-update' || m.kind === 'task-delete')) return renderAll();
