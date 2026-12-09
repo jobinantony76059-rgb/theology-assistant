@@ -2,7 +2,7 @@
 // PRIVACY: chats, private messages and AI conversations are never stored in the database, so they cannot be seen here.
 import './style.css';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { client, cloudOn, refreshMe, signIn, signOut } from './cloud';
+import { client, cloudOn, isRecoveryLink, refreshMe, resetPassword, setNewPassword, signIn, signOut } from './cloud';
 import { RELEASES_REPO } from './config';
 import { icons } from './icons';
 import { fillLogos } from './logo';
@@ -46,6 +46,7 @@ async function start() {
     return fillLogos();
   }
   sb = await client();
+  if (isRecoveryLink()) return newPassword();
   const { data } = await sb.auth.getSession();
   const me = data.session ? await refreshMe() : null;
   if (me?.admin) return shell();
@@ -60,9 +61,20 @@ function login(msg = '') {
       <label class="acc-field"><span>Email</span><input id="e" type="email" required autocomplete="email" /></label>
       <label class="acc-field"><span>Password</span><input id="p" type="password" required autocomplete="current-password" /></label>
       <button class="btn primary wide" type="submit">Sign in</button>
+      <button type="button" class="link-btn small" id="forgot">Forgot password?</button>
       <p class="error" role="alert"></p></form></section>`;
   fillLogos();
   const f = root.querySelector('form')!;
+  f.querySelector<HTMLButtonElement>('#forgot')!.onclick = async () => {
+    const email = (f.querySelector('#e') as HTMLInputElement).value.trim() || prompt('Your email address:')?.trim();
+    if (!email) return;
+    try {
+      await resetPassword(email);
+      login('A link to choose a new password is on its way to ' + email + '. Check your inbox (and spam).');
+    } catch (x) {
+      f.querySelector('.error')!.textContent = (x as Error).message;
+    }
+  };
   f.onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -72,6 +84,30 @@ function login(msg = '') {
         return login('This account is not the creator (admin) account.');
       }
       shell();
+    } catch (x) {
+      f.querySelector('.error')!.textContent = (x as Error).message;
+    }
+  };
+}
+
+function newPassword() {
+  root.innerHTML = `<section class="lock"><form class="lock-card acc-card" novalidate>
+      <h1 class="lock-word"><span class="sr">Theo AI</span><span data-logo="word" aria-hidden="true"></span></h1>
+      <p class="muted">Choose a new password</p>
+      <label class="acc-field"><span>New password</span><input id="np" type="password" required minlength="8" autocomplete="new-password" /></label>
+      <button class="btn primary wide" type="submit">Save the new password</button>
+      <p class="error" role="alert"></p></form></section>`;
+  fillLogos();
+  const f = root.querySelector('form')!;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    try {
+      await setNewPassword((f.querySelector('#np') as HTMLInputElement).value);
+      history.replaceState(null, '', location.pathname);
+      const me = await refreshMe();
+      if (me?.admin) return shell();
+      login('Password saved. Please sign in.');
     } catch (x) {
       f.querySelector('.error')!.textContent = (x as Error).message;
     }
