@@ -12,6 +12,15 @@ export const PASSCODE_HASH =
 
 export const APP_NAME = 'Theo AI';
 
+// ---------------- Accounts and the creator dashboard (Supabase) ----------------
+// Leave both empty to keep the simple passcode above. When they are filled in, everyone signs in with their own
+// account instead. Both values are safe to publish (they only allow what the database rules permit).
+// Find them in Supabase → Project Settings → API: "Project URL" and the "anon public" (or "publishable") key.
+export const SUPABASE_URL = '';
+export const SUPABASE_KEY = '';
+/** The public GitHub repository where each build is published (used for update links). */
+export const RELEASES_REPO = 'jobinantony76059-rgb/theology-assistant';
+
 // Who the app is made for. Theo uses this to greet him and to answer personally.
 // (Check the spelling of the names here; you can change them any time.)
 export const STUDENT = {
@@ -24,7 +33,7 @@ export const STUDENT = {
 };
 
 // System prompt from the theology-study-assistant skill (word for word).
-export const SYSTEM_PROMPT =
+export const systemPrompt = () =>
   `Your name is Theo AI. You were made as a personal gift for ${STUDENT.fullName}, ${STUDENT.about} ` +
   `Call him ${STUDENT.name} now and then, warmly (not in every message). If asked who you are, say you are Theo AI, his own ` +
   'theology study assistant. ' +
@@ -67,7 +76,7 @@ export const THEOLOGY_NOTES =
   'for recent events and documents when it is available, and say plainly when your information may not be up to date.';
 
 /** A very short instruction for the small offline brain (long instructions make it slow on phones). */
-const OFFLINE_BASE =
+const offlineBase = () =>
   `You are Theo AI, the Catholic theology study assistant of ${STUDENT.name}, a seminarian. ` +
   'Be faithful to Catholic teaching. The current Pope is Leo XIV. Never put Bible verses or sayings in quotation marks ' +
   '(you may misremember them): explain the idea in your own words and name only the book, for example "(see Acts 2)". ' +
@@ -83,7 +92,7 @@ export const wantsLong = (text: string) => LONG_WORDS.test(text);
 /** Instruction for the offline brain. Normal questions get about 300-400 words; assignments get a full piece. */
 export function offlineSystem(long: boolean): string {
   return (
-    OFFLINE_BASE +
+    offlineBase() +
     (long
       ? 'Write a complete, well-organised piece of 700 to 900 words: a title, a short introduction, ' +
         'three or four sections with headings, and a conclusion. Explain each point fully with examples.'

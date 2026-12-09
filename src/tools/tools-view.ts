@@ -1,3 +1,4 @@
+import { downloadMaterial, materials } from '../cloud';
 // The Tools panel (the + button next to the message box): Homily, Summarize, Writing & tone, My files, PDF maker, Scan.
 import { icons } from '../icons';
 import type { Passage } from '../library/library';
@@ -278,7 +279,14 @@ async function files(body: HTMLElement) {
       <input type="file" id="f-input" accept="${ACCEPT}" multiple hidden />
     </label>
     <p class="small muted" id="f-status" role="status"></p>
-    <div class="file-list" id="f-list"></div>`;
+    <div class="file-list" id="f-list"></div>
+    ${materials().length ? `<h3 class="tool-sub">From your institution</h3><div class="file-list" id="f-inst">${materials()
+      .map(
+        (m) => `<div class="file-row"><span class="file-ico">${icons.book}</span>
+          <span class="file-txt"><b>${esc(m.title)}</b><span class="small muted">${esc(m.description || 'Shared by your institution')}${m.size ? ' · ' + (m.size / 1048576).toFixed(1) + ' MB' : ''}</span></span>
+          <button class="btn sm" data-inst="${m.id}">${icons.download} Add</button></div>`,
+      )
+      .join('')}</div>` : ''}`;
   const list = $('#f-list', body);
   const status = $('#f-status', body);
   const render = async () => {
@@ -314,6 +322,30 @@ async function files(body: HTMLElement) {
     }
     input.value = '';
   };
+  body.querySelectorAll<HTMLButtonElement>('[data-inst]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const m = materials().find((x) => String(x.id) === b.dataset.inst);
+        if (!m) return;
+        b.disabled = true;
+        status.className = 'small muted';
+        status.textContent = `Downloading ${m.title}…`;
+        try {
+          const blob = await downloadMaterial(m);
+          const ext = m.path.split('.').pop() ?? 'pdf';
+          const file = new File([blob], `${m.title}.${ext}`, { type: m.mime || blob.type });
+          const meta = await addBook(file, (s) => (status.textContent = `${m.title}: ${s}`));
+          status.className = 'small ok';
+          status.textContent = `Added ${meta.name}. You can now ask questions about it.`;
+          await render();
+        } catch (err: any) {
+          status.className = 'small bad';
+          status.textContent = err?.message ?? String(err);
+        } finally {
+          b.disabled = false;
+        }
+      }),
+  );
   await render();
 }
 

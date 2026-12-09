@@ -1,8 +1,10 @@
+import { bump, checkUpdate, client, cloudOn, getAccount, isRecoveryLink, markAnnouncementsSeen, signOut, sync, unseenAnnouncements, withShared, type Account } from './cloud';
+import { showAccount } from './account-view';
 import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { STUDENT, PASSCODE_HASH, SYSTEM_PROMPT, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -83,9 +85,67 @@ $('lock-form').addEventListener('submit', async (e) => {
   }
 });
 
-export function lockApp() {
+export async function lockApp() {
+  if (cloudOn()) {
+    if (!confirm('Sign out of your account on this device? Your chats and files stay here.')) return;
+    await signOut();
+  }
   localStorage.removeItem(UNLOCK_KEY);
   location.reload();
+}
+
+// ---------------- Accounts (only when switched on in config.ts) ----------------
+const ORIGINAL = { ...STUDENT };
+/** Greet and answer the signed-in person by name (the original gift settings stay for Sonu's own account). */
+function applyAccount(a: Account | null) {
+  if (!a || !a.name.trim()) return;
+  if (a.name.toLowerCase().includes(ORIGINAL.name.toLowerCase())) return void Object.assign(STUDENT, ORIGINAL);
+  const first = a.name.trim().split(/\s+/)[0];
+  Object.assign(STUDENT, {
+    name: first,
+    fullName: [a.title, a.name.trim()].filter(Boolean).join(' '),
+    about: a.institution ? `a student of ${a.institution}.` : 'a theology student.',
+  });
+}
+
+async function cloudSync() {
+  if (!cloudOn() || !getAccount()) return;
+  try {
+    const { account, fresh } = await sync();
+    applyAccount(account);
+    if (fresh.length) {
+      if (!current.messages.length) renderAll();
+      if (document.hidden) notify(fresh[0].title, fresh[0].body, 'chat', 3000);
+    }
+    const up = await checkUpdate();
+    if (up) showUpdate(up);
+  } catch {
+    /* offline or the server is asleep: try again later */
+  }
+}
+
+function showUpdate(r: { version: string; notes: string; apk_url: string; exe_url: string; platform: string }) {
+  if (document.getElementById('update-sheet')) return;
+  const url = r.platform === 'android' ? r.apk_url : r.exe_url;
+  if (!url) return;
+  const el = document.createElement('div');
+  el.id = 'update-sheet';
+  el.className = 'sheet update-sheet';
+  el.innerHTML = `<div class="update-card" role="dialog" aria-modal="true" aria-labelledby="up-h">
+      <span class="update-ico">${icons.download}</span>
+      <h2 id="up-h">A new version is ready</h2>
+      <p class="muted">Theo AI ${escapeHtml(r.version)} is available.</p>
+      ${r.notes ? `<div class="update-notes">${md(r.notes)}</div>` : ''}
+      <p class="small muted">${r.platform === 'android' ? 'Tap Update, open the downloaded file and tap Install. Your chats and files are kept.' : 'Click Update and run the downloaded installer. Your chats and files are kept.'}</p>
+      <div class="row-btns"><button class="btn ghost" id="up-later">Later</button>
+      <a class="btn primary" id="up-go" href="${escapeHtml(url)}" target="_blank" rel="noopener">Update</a></div>
+    </div>`;
+  document.body.append(el);
+  el.querySelector<HTMLButtonElement>('#up-later')!.onclick = () => {
+    localStorage.setItem('ta-update-skip', r.version);
+    el.remove();
+  };
+  el.querySelector<HTMLAnchorElement>('#up-go')!.addEventListener('click', () => setTimeout(() => el.remove(), 500));
 }
 
 // ---------------- Chat state ----------------
@@ -269,7 +329,8 @@ function renderMessages() {
       <span class="empty-logo" data-logo="mark"></span>
       <h2>${greeting()}, ${escapeHtml(STUDENT.name)}.<br><span class="h2-sub">What shall we study today?</span></h2>
       <p class="empty-sub">Scripture, doctrine, liturgy, the Fathers East and West, Church history, philosophy and world religions, with sources from a built-in library.</p>
-      ${hasBrain(loadSettings()) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
+      ${annHtml()}
+      ${hasBrain(withShared(loadSettings())) ? '' : '<p class="notice">First, add a free API key in <button class="link-btn" id="go-settings">Settings</button></p>'}
       <div class="topic-tabs" role="tablist">${TOPICS.map(
         (t, i) => `<button role="tab" class="topic-tab" aria-selected="${i === topic}" data-t="${i}" style="--i:${i}">${t.name}</button>`,
       ).join('')}</div>
@@ -389,16 +450,32 @@ function sourceStrip(refs: LibraryRef[]): HTMLElement {
 }
 
 // ---------------- Sending a question ----------------
+/** New announcements from the institution / app creator, shown on the welcome screen until closed. */
+function annHtml(): string {
+  const list = unseenAnnouncements().slice(0, 2);
+  if (!list.length) return '';
+  return `<div class="ann-box" role="status">${list
+    .map((a) => `<div class="ann"><b>📢 ${escapeHtml(a.title)}</b>${a.body ? `<div class="small">${md(a.body)}</div>` : ''}</div>`)
+    .join('')}<button class="link-btn small" id="ann-close">Close</button></div>`;
+}
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).id === 'ann-close') {
+    markAnnouncementsSeen();
+    document.querySelector('.ann-box')?.remove();
+  }
+});
+
 async function send(text: string, opts: SendOptions = { searchText: text }) {
   text = text.trim();
   if (!text || controller) return;
-  if (!hasBrain(loadSettings())) {
+  if (!hasBrain(withShared(loadSettings()))) {
     openSettings();
     return;
   }
   const input = $<HTMLTextAreaElement>('input');
   input.value = '';
   autoGrow();
+  bump(opts.compact || opts.passages?.length ? 't' : 'q'); // a number only, never the question
 
   const shown = (opts.display ?? text).split('\n')[0];
   if (current.messages.length === 0) current.title = shown.length > 48 ? shown.slice(0, 48) + '…' : shown;
@@ -521,7 +598,7 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 
   try {
     const result = await ask({
-      system: `${SYSTEM_PROMPT}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
+      system: `${systemPrompt()}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
       messages: history,
       compactMessages: compact,
       offlineSystem: offlineSystem(long),
@@ -600,7 +677,7 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 // ---------------- Mode badge (Online / LM Studio / Offline) ----------------
 const MODE_TEXT: Record<Mode, string> = { online: 'Online', lmstudio: 'LM Studio', offline: 'Offline' };
 function setModeBadge(mode?: Mode) {
-  const s = loadSettings();
+  const s = withShared(loadSettings());
   if (!mode) {
     if (navigator.onLine && hasAnyKey(s) && s.mode !== 'offline') mode = 'online';
     else if (s.lmstudio.enabled && !isAndroidApp()) mode = 'lmstudio';
@@ -771,6 +848,11 @@ async function startApp() {
       checking = false;
     }
   };
+  if (cloudOn()) {
+    setTimeout(cloudSync, 3000);
+    setInterval(cloudSync, 30 * 60_000);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && cloudSync());
+  }
   setTimeout(() => checkChats().catch(() => {}), 2500);
   setInterval(() => checkChats().catch(() => {}), 60_000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkChats().catch(() => {}));
@@ -780,6 +862,7 @@ async function startApp() {
 fillLogos();
 {
   const intro = document.getElementById('intro');
+  if (cloudOn()) applyAccount(getAccount());
   const hello = document.getElementById('intro-hello');
   if (hello) hello.textContent = `${greeting()}, ${STUDENT.name}`;
   const lockHello = document.getElementById('lock-hello');
@@ -790,7 +873,16 @@ fillLogos();
 }
 
 // ---------------- Boot ----------------
-if (localStorage.getItem(UNLOCK_KEY) === PASSCODE_HASH) startApp();
+if (cloudOn()) {
+  applyAccount(getAccount());
+  if (isRecoveryLink()) client().then(() => showAccount($('lock'), startApp, 'recovery'));
+  else if (getAccount()) startApp();
+  else
+    showAccount($('lock'), () => {
+      applyAccount(getAccount());
+      startApp();
+    });
+} else if (localStorage.getItem(UNLOCK_KEY) === PASSCODE_HASH) startApp();
 else showLock();
 
 // ---------------- Android back button ----------------

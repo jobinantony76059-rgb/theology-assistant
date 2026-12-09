@@ -1,3 +1,5 @@
+import { cloudOn, getAccount, joinInstitution, sharedKeys, sync } from './cloud';
+import { accountCard } from './account-view';
 import { PROVIDERS } from './providers';
 import type { CloudId } from './providers/types';
 import { renderLocalBrains } from './settings-local';
@@ -30,7 +32,9 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
   const s = loadSettings();
 
   const draw = () => {
+    const acc = cloudOn() ? getAccount() : null;
     root.innerHTML = `
+      ${acc ? `<section class="card"><h2>Your account</h2>${accountCard(acc, sharedKeys().length)}</section>` : ''}
       <section class="card">
         <h2>Online AI services</h2>
         <p class="muted">Paste at least one free key. The app tries them from top to bottom and switches
@@ -59,7 +63,7 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
         <h2>Data</h2>
         <div class="row-btns">
           <button id="clear-chats" class="btn danger">Delete all chats</button>
-          <button id="lock-now" class="btn ghost">Lock app</button>
+          <button id="lock-now" class="btn ghost">${cloudOn() ? 'Sign out' : 'Lock app'}</button>
         </div>
       </section>
       <p class="muted small center">Theo AI · made for Brother Sonu · version 1.1</p>`;
@@ -165,6 +169,20 @@ export function renderSettings(root: HTMLElement, handlers: Handlers) {
       }
     });
     root.querySelector('#lock-now')!.addEventListener('click', handlers.onLock);
+    root.querySelector('#acc-out')?.addEventListener('click', handlers.onLock);
+    root.querySelector('#acc-join')?.addEventListener('click', async () => {
+      const code = root.querySelector<HTMLInputElement>('#acc-code')!.value.trim();
+      if (!code) return;
+      try {
+        const name = await joinInstitution(code);
+        if (!name) return alert('That code was not found. Check it with your institution.');
+        await sync().catch(() => null);
+        alert(`You joined ${name}.`);
+        draw();
+      } catch (e) {
+        alert((e as Error).message);
+      }
+    });
 
     getMeta()
       .then((m) => {

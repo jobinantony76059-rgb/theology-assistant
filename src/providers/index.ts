@@ -1,3 +1,4 @@
+import { withShared } from '../cloud';
 import { gemini } from './gemini';
 import { groq, lmstudio, openrouter } from './openai';
 import type { ChatMessage, CloudId, Provider, Source } from './types';
@@ -47,7 +48,7 @@ interface Step {
 
 /** Build the list of brains to try, in order: online services → LM Studio → offline brain. */
 function chain(): Step[] {
-  const s = loadSettings();
+  const s = withShared(loadSettings());
   const steps: Step[] = [];
   // In "Offline" mode the internet is never used for answers.
   if (navigator.onLine && s.mode !== 'offline') {
