@@ -20,6 +20,13 @@ export function showAccount(root: HTMLElement, onDone: () => void, mode: Mode = 
       <button type="button" class="link-btn small" data-go="forgot">Forgot password?</button>
       <div class="acc-switch">New here? <button type="button" class="link-btn" data-go="signup">Create an account</button></div>`,
     signup: `
+      <fieldset class="acc-kind">
+        <legend>How will you use Theo AI?</legend>
+        <label class="acc-kind-opt"><input type="radio" name="a-kind" value="personal" checked />
+          <span><b>Personal</b><small>For my own study. I use my own AI key.</small></span></label>
+        <label class="acc-kind-opt"><input type="radio" name="a-kind" value="college" />
+          <span><b>College / institution</b><small>My seminary or college gave me a code.</small></span></label>
+      </fieldset>
       <div class="acc-row">
         <label class="acc-field acc-title"><span>Title</span>
           <select id="a-title"><option>Br.</option><option>Fr.</option><option>Sr.</option><option>Dn.</option><option>Dr.</option><option>Mr.</option><option>Ms.</option><option value="">None</option></select></label>
@@ -27,7 +34,7 @@ export function showAccount(root: HTMLElement, onDone: () => void, mode: Mode = 
       </div>
       ${field('a-email', 'Email', 'email', 'autocomplete="email" required inputmode="email"')}
       ${field('a-pass', 'Choose a password', 'password', 'autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"')}
-      ${field('a-code', 'Institution code (if you have one)', 'text', 'autocapitalize="characters" maxlength="40" placeholder="Given by your seminary or teacher"')}
+      <div id="a-code-box" hidden>${field('a-code', 'Institution code', 'text', 'autocapitalize="characters" maxlength="40" placeholder="Given by your seminary or college"')}</div>
       <p class="acc-privacy small">${PRIVACY}</p>
       <button type="submit" class="btn primary wide">Create account</button>
       <div class="acc-switch">Already have an account? <button type="button" class="link-btn" data-go="signin">Sign in</button></div>`,
@@ -61,7 +68,20 @@ export function showAccount(root: HTMLElement, onDone: () => void, mode: Mode = 
   const err = form.querySelector<HTMLElement>('.error')!;
   const val = (id: string) => form.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)?.value ?? '';
   form.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => (b.onclick = () => showAccount(root, onDone, b.dataset.go as Mode)));
-  setTimeout(() => form.querySelector<HTMLInputElement>('input')?.focus(), 50);
+  setTimeout(() => form.querySelector<HTMLInputElement>('input:not([type=radio])')?.focus(), 50);
+  // Personal or college: the college choice asks for the institution's code.
+  const codeBox = form.querySelector<HTMLElement>('#a-code-box');
+  form.querySelectorAll<HTMLInputElement>('input[name="a-kind"]').forEach(
+    (r) =>
+      (r.onchange = () => {
+        const college = r.value === 'college' && r.checked;
+        if (!codeBox) return;
+        codeBox.hidden = !college;
+        const code = codeBox.querySelector('input')!;
+        code.required = college;
+        if (college) code.focus();
+      }),
+  );
 
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -76,10 +96,10 @@ export function showAccount(root: HTMLElement, onDone: () => void, mode: Mode = 
         await signIn(val('a-email'), val('a-pass'));
         done();
       } else if (mode === 'signup') {
-        const r = await signUp({ name: val('a-name'), title: val('a-title'), email: val('a-email'), password: val('a-pass'), code: val('a-code') });
+        const r = await signUp({ name: val('a-name'), title: val('a-title'), email: val('a-email'), password: val('a-pass'), code: codeBox?.hidden ? '' : val('a-code') });
         if (r.needsEmail) return showAccount(root, onDone, 'signin', 'Almost done: open the link in the email we sent you, then sign in here.');
         if (r.badCode) {
-          const again = prompt('That institution code was not found. Check it and type it again (or leave empty to skip):')?.trim();
+          const again = prompt('That institution code was not found. Check it and type it again (or leave empty to continue as personal and add the code later in Settings):')?.trim();
           if (again) await joinInstitution(again).catch(() => null);
         }
         done();

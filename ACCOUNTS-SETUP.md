@@ -79,7 +79,7 @@ so they cannot be seen in the dashboard, not even by you. Only accounts, numbers
 
 ## How students join
 
-1. They install the app and tap **Create an account** (name, email, password).
+1. They install the app, tap **Create an account** and choose **Personal** (own study, own AI key) or **College / institution** (asks for the code).
 2. They type the **institution code** you gave their seminary. A correct code approves them straight away.
    (Without a code, you can approve them in **People**. Unticking someone there blocks them, even if they know the code.)
 3. Their own password protects their app. "Forgot password?" sends them a reset email.

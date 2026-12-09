@@ -995,3 +995,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 .ad-card .btn { justify-self: start; }
 .ad-card .add-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .ad-card code, .ad-body code { background: var(--surface-3); padding: 1px 6px; border-radius: 6px; }
+.acc-kind { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acc-kind legend { font-size: 0.86rem; color: var(--text-2); margin-bottom: 8px; padding: 0; }
+.acc-kind-opt { position: relative; cursor: pointer; }
+.acc-kind-opt input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.acc-kind-opt span { display: grid; gap: 4px; height: 100%; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--border-strong); background: var(--surface); transition: border-color 0.15s var(--ease), background 0.15s var(--ease); }
+.acc-kind-opt small { color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
+.acc-kind-opt input:checked + span { border-color: var(--white); background: var(--surface-2); box-shadow: 0 0 0 1px var(--white) inset; }
+.acc-kind-opt input:focus-visible + span { outline: 2px solid var(--white); outline-offset: 2px; }
