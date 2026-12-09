@@ -20,10 +20,11 @@ const TEMPLATES: [string, string][] = [
   ['event', 'Event'],
 ];
 
-export async function designView(body: HTMLElement) {
+async function editorView(body: HTMLElement, plan?: Plan) {
   body.innerHTML = `
     <div class="ds">
       <div class="ds-top">
+        <button class="btn sm ghost" type="button" id="ds-home">${icons.back} Design home</button>
         <button class="btn sm ghost" type="button" id="ds-undo" aria-label="Undo">${icons.undo} Undo</button>
         <span class="ds-grow"></span>
         <button class="btn sm primary" type="button" id="ds-export">${icons.download} Save picture</button>
@@ -155,12 +156,33 @@ export async function designView(body: HTMLElement) {
     record();
   };
 
-  // Start from the last design, or the black template.
-  const last = await get<string>(KEY).catch(() => undefined);
+  // Start from the AI's plan, the last design, or the black template.
+  const last = plan ? undefined : await get<string>(KEY).catch(() => undefined);
   if (last) {
     await load(last);
     history.push(last);
-  } else build('black');
+  } else build(plan?.layout ?? 'black');
+  if (plan) {
+    const [main, accent] = plan.colors;
+    canvas.backgroundColor = main;
+    const ink = readable(main);
+    for (const o of canvas.getObjects() as any[]) {
+      const v = o.name && (plan as any)[o.name];
+      if (typeof v === 'string' && v) o.set('text', v);
+      const k = o.type === 'line' || (o.fill === 'transparent' && o.stroke) ? 'stroke' : 'fill';
+      if (o.type === 'group') o.getObjects().forEach((x: any) => x.set('fill', accent));
+      else if (o.type === 'rect' && o.fill !== 'transparent' && o.width >= W) o.set('fill', accent);
+      else if (o.name === 'kicker') o.set('fill', accent);
+      else o.set(k, k === 'stroke' ? accent : ink);
+      if (o.type === 'textbox' && o.name === 'headline') o.set('fontFamily', plan.font === 'sans' ? SANS : SERIF);
+    }
+    canvas.requestRenderAll();
+    record();
+  }
+  $<HTMLButtonElement>('#ds-home').onclick = () => {
+    ro.disconnect();
+    designView(body);
+  };
 
   // ---- context bar for the selected thing ----
   const ctx = $('#ds-ctx');
@@ -182,7 +204,9 @@ export async function designView(body: HTMLElement) {
     if (a === 'colour') {
       const apply = (x: any) => {
         const k = colourOf(x);
-        x.set(k, cycle(['#ffffff', '#000000', '#9a9a9a', '#c9a227'], String(x[k]).toLowerCase().replace('#fff', '#ffffff').replace('#000', '#000000')));
+        const list = [...new Set(['#ffffff', '#000000', ...(plan?.colors ?? []), '#c9a227', '#7b1e3a', '#14213d', '#0b3d2e'].map((c) => c.toLowerCase()))];
+        const cur = String(x[k]).toLowerCase().replace(/^#fff$/, '#ffffff').replace(/^#000$/, '#000000');
+        x.set(k, cycle(list, list.includes(cur) ? cur : list[list.length - 1]));
       };
       o.type === 'group' ? o.getObjects().forEach(apply) : apply(o);
     }
@@ -211,8 +235,7 @@ export async function designView(body: HTMLElement) {
   });
 
   // ---- tools ----
-  const bg = () => String(canvas.backgroundColor);
-  const fgNow = () => (bg() === '#000' || bg() === '#000000' ? '#fff' : '#000');
+  const fgNow = () => readable(String(canvas.backgroundColor));
   const put = (o: any) => {
     canvas.add(o);
     canvas.setActiveObject(o);
@@ -341,4 +364,156 @@ function shrink(url: string, max: number): Promise<string> {
     };
     img.src = url;
   });
+}
+
+// ---------------- Design home: AI writes the design, then a free designer (or the quick editor) makes it ----------------
+interface Plan { kind: string; headline: string; kicker: string; details: string; footer: string; colors: string[]; font: 'serif' | 'sans'; tip: string; layout: string }
+
+const KINDS: [string, string, string][] = [
+  // [name, Canva page, quick-editor layout]
+  ['Poster', 'posters', 'black'],
+  ['Instagram post', 'instagram-posts', 'quote'],
+  ['Invitation', 'invitations', 'feast'],
+  ['Notice', 'flyers', 'notice'],
+  ['Certificate', 'certificates', 'feast'],
+  ['Event flyer', 'flyers', 'event'],
+  ['Presentation cover', 'presentations', 'white'],
+];
+
+const DESIGNERS = (canvaPage: string): { name: string; url: string; note: string; tag: string }[] => [
+  { name: 'Canva', url: `https://www.canva.com/create/${canvaPage}/`, note: 'Thousands of colourful templates. Free account.', tag: 'Free' },
+  { name: 'Adobe Express', url: 'https://new.express.adobe.com/', note: 'Templates, photos and fonts. Free account.', tag: 'Free' },
+  { name: 'Polotno Studio', url: 'https://studio.polotno.com/', note: 'Canva-style editor. No sign-in needed.', tag: 'Open source' },
+  { name: 'Penpot', url: 'https://design.penpot.app/', note: 'Professional design tool. Free account.', tag: 'Open source' },
+];
+
+/** Black or white text, whichever reads better on this colour. */
+function readable(hex: string): string {
+  const h = hex.replace('#', '');
+  const f = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.padEnd(6, '0');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) || 0);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#000000' : '#ffffff';
+}
+
+export function parsePlan(reply: string, kind: string): Plan {
+  const pick = (k: string) => reply.match(new RegExp(`^\\s*\\**${k}\\**:\\s*(.+)$`, 'im'))?.[1]?.replace(/\*\*/g, '').trim() ?? '';
+  const colors = (reply.match(/#[0-9a-f]{6}\b/gi) ?? []).slice(0, 3);
+  while (colors.length < 2) colors.push(colors.length ? '#fca311' : '#14213d');
+  const layout = KINDS.find((k) => k[0] === kind)?.[2] ?? 'black';
+  return {
+    kind, layout, colors,
+    headline: pick('HEADLINE'), kicker: pick('KICKER'), details: pick('DETAILS'), footer: pick('FOOTER'),
+    font: /sans/i.test(pick('FONT')) ? 'sans' : 'serif', tip: pick('LAYOUT'),
+  };
+}
+
+const PLAN_KEY = 'ta-design-plan';
+
+export async function designView(body: HTMLElement) {
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  let plan: Plan | null = JSON.parse(localStorage.getItem(PLAN_KEY) ?? 'null');
+  body.innerHTML = `
+    <div class="dh">
+      <section class="dh-step">
+        <h3><span>1</span> Tell Theo AI what you need</h3>
+        <div class="dh-kinds" role="radiogroup" aria-label="What to design">
+          ${KINDS.map(([k], i) => `<button type="button" role="radio" data-kind="${k}" aria-checked="${(plan?.kind ?? 'Poster') === k}" style="--i:${i}">${k}</button>`).join('')}
+        </div>
+        <form class="dh-ask" id="dh-ask">
+          <input id="dh-q" maxlength="240" placeholder="e.g. Seminar on Chalcedon, Friday 6 PM, Main Hall, Dharmaram" aria-label="What the design is for" />
+          <button class="btn primary" type="submit">${icons.sparkle} Write my design</button>
+        </form>
+        <p class="small muted" id="dh-status" role="status"></p>
+        <div class="dh-plan" id="dh-plan"></div>
+      </section>
+      <section class="dh-step">
+        <h3><span>2</span> Make it in a free designer</h3>
+        <p class="small muted">Your words are copied first, so you can paste them into the design (long-press or Ctrl+V).</p>
+        <div class="dh-designers" id="dh-designers"></div>
+      </section>
+      <section class="dh-step">
+        <h3><span>3</span> Or make it here, even offline</h3>
+        <button class="btn wide" type="button" id="dh-quick">${icons.brush} Open the quick editor${plan ? ' with your design' : ''}</button>
+      </section>
+    </div>`;
+  const $ = <T extends HTMLElement>(q: string) => body.querySelector<T>(q)!;
+  const status = $('#dh-status');
+  let kind = plan?.kind ?? 'Poster';
+  const planText = (p: Plan) => [p.kicker, p.headline, p.details, p.footer].filter(Boolean).join('\n');
+  const drawPlan = () => {
+    const box = $('#dh-plan');
+    if (!plan) return (box.innerHTML = '');
+    box.innerHTML = `
+      <div class="dh-preview" style="--bg:${plan.colors[0]};--ac:${plan.colors[1]};--ink:${readable(plan.colors[0])}">
+        <small>${esc(plan.kicker)}</small><b class="${plan.font}">${esc(plan.headline)}</b><span>${esc(plan.details)}</span><em>${esc(plan.footer)}</em>
+      </div>
+      <div class="dh-info">
+        <div class="dh-sw">${plan.colors.map((c) => `<button type="button" data-copy="${c}" style="background:${c}" title="Copy ${c}"></button>`).join('')}<span class="small muted">Colours: tap to copy</span></div>
+        ${plan.tip ? `<p class="small">${esc(plan.tip)}</p>` : ''}
+        <button class="btn sm" type="button" id="dh-copy">${icons.copy} Copy the words</button>
+      </div>`;
+    box.querySelectorAll<HTMLElement>('[data-copy]').forEach((b) => (b.onclick = () => copy(b.dataset.copy!, 'Colour copied.')));
+    $<HTMLButtonElement>('#dh-copy').onclick = () => copy(planText(plan!), 'Words copied. Paste them into your design.');
+  };
+  const copy = async (t: string, msg: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      status.className = 'small ok';
+      status.textContent = msg;
+    } catch {
+      /* the clipboard may be blocked: nothing to do */
+    }
+  };
+  const drawDesigners = () => {
+    const page = KINDS.find((k) => k[0] === kind)?.[1] ?? 'posters';
+    $('#dh-designers').innerHTML = DESIGNERS(page)
+      .map(
+        (d, i) => `<a class="dh-card" href="${d.url}" target="_blank" rel="noopener noreferrer" style="--i:${i}">
+          <b>${d.name}</b><span class="dh-tag">${d.tag}</span><small>${d.note}</small><i>${icons.external}</i></a>`,
+      )
+      .join('');
+    body.querySelectorAll<HTMLAnchorElement>('.dh-card').forEach((a) =>
+      a.addEventListener('click', () => {
+        if (plan) navigator.clipboard?.writeText(planText(plan)).catch(() => null);
+      }),
+    );
+  };
+  body.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        kind = b.dataset.kind!;
+        body.querySelectorAll('[data-kind]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        drawDesigners();
+      }),
+  );
+  $<HTMLFormElement>('#dh-ask').onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $<HTMLInputElement>('#dh-q').value.trim();
+    if (!q) return $<HTMLInputElement>('#dh-q').focus();
+    status.className = 'small muted';
+    status.textContent = 'Writing your design…';
+    try {
+      const reply = await aiText(
+        `You are a graphic designer helping a Catholic seminarian make a ${kind}. Write short, beautiful wording and choose a colourful, ` +
+          'tasteful colour pair (a main background colour and a contrasting accent; liturgical colours suit Church events). Be accurate; never invent quotes. ' +
+          'Reply ONLY in this format:\nKICKER: <2-4 words, small top line>\nHEADLINE: <at most 7 words>\nDETAILS: <one short line: date, time or a short sentence>\n' +
+          'FOOTER: <one short line: place, name or source>\nCOLOURS: <main #RRGGBB>, <accent #RRGGBB>\nFONT: <serif or sans>\nLAYOUT: <one sentence of layout advice>',
+        q,
+        (t) => (status.textContent = t),
+      );
+      plan = parsePlan(reply, kind);
+      if (!plan.headline) throw new Error('The AI did not write a design this time. Please try again.');
+      localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+      drawPlan();
+      status.className = 'small ok';
+      status.textContent = 'Here is your design. Open it in a designer below, or in the quick editor.';
+      $('#dh-quick').innerHTML = `${icons.brush} Open the quick editor with your design`;
+    } catch (err: any) {
+      status.className = 'small bad';
+      status.textContent = String(err?.message ?? err);
+    }
+  };
+  $<HTMLButtonElement>('#dh-quick').onclick = () => editorView(body, plan ?? undefined);
+  drawPlan();
+  drawDesigners();
 }
