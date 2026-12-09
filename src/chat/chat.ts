@@ -1,7 +1,8 @@
 // Private chat between two people who share a code.
 // Messages are locked (AES-GCM) with a key made from the code, then passed through a free public relay
 // (ntfy.sh). The relay only sees scrambled text and a channel name made from the code, never the code itself.
-// The relay keeps a message for about 12 hours; each device keeps its own copy of the chat history.
+// The relay keeps a message for about 12 hours (photos, files and voice for about 3 hours);
+// each device keeps its own copy of the chat history, tasks and files.
 import { del, get, set } from 'idb-keyval';
 
 export const RELAY = 'https://ntfy.sh';
@@ -18,8 +19,38 @@ export interface Msg {
   name: string;
   text: string;
   ts: number;
-  kind?: 'msg' | 'hello';
+  kind?: 'msg' | 'hello' | 'task' | 'task-update' | 'task-delete' | 'file' | 'voice';
+  /** A task (to-do) given in the chat. */
+  task?: { id: string; title: string; note?: string; due?: string };
+  /** Ticking a task done / not done. */
+  update?: { taskId: string; done: boolean };
+  /** A photo, video, voice message or document. */
+  file?: FileMeta;
 }
+export interface FileMeta {
+  name: string;
+  mime: string;
+  size: number;
+  /** Length of a voice message in seconds. */
+  dur?: number;
+  /** Where the locked file waits on the relay (filled in when it arrives). */
+  url?: string;
+  /** Could not be downloaded in time. */
+  missing?: boolean;
+}
+export interface Task {
+  id: string;
+  title: string;
+  note?: string;
+  due?: string;
+  by: string;
+  byMe: boolean;
+  ts: number;
+  done: boolean;
+  doneBy?: string;
+}
+/** Largest file the free relay accepts. */
+export const MAX_FILE = 14.5 * 1024 * 1024;
 export interface Room {
   code: string;
   label: string;
@@ -92,6 +123,20 @@ async function lock(code: string, msg: Msg): Promise<string> {
   all.set(ct, 12);
   return 'T1.' + toB64(all);
 }
+async function lockBytes(code: string, data: ArrayBuffer): Promise<Uint8Array> {
+  const { key } = await roomKeys(code);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
+  const all = new Uint8Array(12 + ct.length);
+  all.set(iv);
+  all.set(ct, 12);
+  return all;
+}
+async function unlockBytes(code: string, all: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
+  const { key } = await roomKeys(code);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, key, all.subarray(12));
+}
+
 async function unlock(code: string, body: string): Promise<Msg | null> {
   if (!body?.startsWith('T1.')) return null;
   try {
@@ -109,6 +154,8 @@ async function unlock(code: string, body: string): Promise<Msg | null> {
 const ROOMS = 'ta-chat-rooms';
 const ME = 'ta-chat-me';
 const msgsKey = (code: string) => `ta-chat-msgs:${code}`;
+const fileKey = (id: string) => `ta-chat-file:${id}`;
+export const getFile = (id: string) => get<Blob>(fileKey(id));
 
 export async function getMe(defaultName = ''): Promise<Me> {
   const m = await get<Me>(ME);
@@ -142,9 +189,42 @@ export async function addRoom(code: string, label: string): Promise<Room> {
   return r;
 }
 export async function removeRoom(code: string) {
+  const msgs = await getMessages(code);
+  await Promise.all(msgs.filter((m) => m.file).map((m) => del(fileKey(m.id))));
   await saveRooms((await getRooms()).filter((r) => r.code !== code));
   await del(msgsKey(code));
 }
+
+/** The tasks of a chat, worked out from its messages (newest state wins). */
+export function tasksOf(msgs: Msg[], me: Me): Task[] {
+  const map = new Map<string, Task>();
+  for (const m of [...msgs].sort((a, b) => a.ts - b.ts)) {
+    if (m.kind === 'task' && m.task) {
+      map.set(m.task.id, { ...m.task, by: m.name, byMe: m.from === me.device, ts: m.ts, done: false });
+    } else if (m.kind === 'task-update' && m.update) {
+      const t = map.get(m.update.taskId);
+      if (t) {
+        t.done = m.update.done;
+        t.doneBy = m.update.done ? m.name : undefined;
+      }
+    } else if (m.kind === 'task-delete' && m.update) {
+      map.delete(m.update.taskId);
+    }
+  }
+  return [...map.values()];
+}
+
+/** One line describing a message (for the chat list and alerts). */
+export function preview(m: Msg): string {
+  if (m.kind === 'task') return `New task: ${m.task?.title ?? ''}`;
+  if (m.kind === 'voice') return '🎤 Voice message';
+  if (m.kind === 'file' && m.file) {
+    const what = m.file.mime.startsWith('image/') ? '📷 Photo' : m.file.mime.startsWith('video/') ? '🎬 Video' : `📎 ${m.file.name}`;
+    return m.text ? `${what}: ${m.text}` : what;
+  }
+  return m.text;
+}
+const quiet = (m: Msg) => m.kind === 'hello' || m.kind === 'task-update' || m.kind === 'task-delete';
 
 /** Save new messages; returns the ones not seen before. */
 async function store(code: string, incoming: Msg[], lastId: string | undefined, me: Me, viewing: boolean): Promise<Msg[]> {
@@ -154,15 +234,16 @@ async function store(code: string, incoming: Msg[], lastId: string | undefined, 
   if (fresh.length) {
     list.push(...fresh);
     list.sort((a, b) => a.ts - b.ts);
-    await set(msgsKey(code), list.slice(-2000));
+    const keep = list.length > 4000 ? list.filter((m, i) => i >= list.length - 4000 || m.kind?.startsWith('task')) : list;
+    await set(msgsKey(code), keep);
   }
   await updateRoom(code, (r) => {
     if (lastId) r.lastId = lastId;
     for (const m of fresh) {
       const n = m.name.trim();
       if (n && !r.names.some((x) => x.toLowerCase() === n.toLowerCase())) r.names.push(n);
-      if (m.kind !== 'hello') {
-        r.lastText = (m.from === me.device ? 'You: ' : '') + m.text.slice(0, 80);
+      if (!quiet(m)) {
+        r.lastText = (m.from === me.device ? 'You: ' : '') + preview(m).slice(0, 80);
         r.lastTs = m.ts;
         if (m.from !== me.device && !viewing) r.unread++;
       }
@@ -201,10 +282,56 @@ export async function send(code: string, me: Me, text: string, kind: Msg['kind']
   return out;
 }
 
+/** Send a task, a tick, or a removal. */
+export async function sendTask(code: string, me: Me, kind: 'task' | 'task-update' | 'task-delete', data: Partial<Msg>): Promise<Msg> {
+  const m: Msg = { id: crypto.randomUUID(), from: me.device, name: me.name, text: '', ts: Date.now(), kind, ...data };
+  await post(code, m);
+  await store(code, [m], undefined, me, true);
+  return m;
+}
+
+/** Send a photo, video, document or voice message. The file is locked before it leaves the device. */
+export async function sendFile(code: string, me: Me, blob: Blob, meta: FileMeta, caption = '', kind: 'file' | 'voice' = 'file'): Promise<Msg> {
+  if (blob.size > MAX_FILE) throw new Error(`This file is too big (${(blob.size / 1048576).toFixed(1)} MB). The limit is 14 MB.`);
+  const { topic } = await roomKeys(code);
+  const m: Msg = { id: crypto.randomUUID(), from: me.device, name: me.name, text: caption, ts: Date.now(), kind, file: { ...meta, size: blob.size } };
+  const body = await lockBytes(code, await blob.arrayBuffer());
+  const q = new URLSearchParams({ filename: 'locked.bin', message: await lock(code, m) });
+  const res = await fetch(`${RELAY}/${topic}?${q}`, { method: 'PUT', body: body as BodyInit });
+  if (!res.ok) throw new Error(res.status === 413 ? 'This file is too big for the free relay.' : res.status === 429 ? 'Too many files today, please try later.' : `Relay error ${res.status}`);
+  await set(fileKey(m.id), blob);
+  await store(code, [m], undefined, me, true);
+  return m;
+}
+
+/** Fetch and unlock a file that arrived (photos, voice…), and keep it on this device. */
+async function fetchFile(code: string, m: Msg) {
+  if (!m.file?.url || (await get(fileKey(m.id)))) return;
+  try {
+    const res = await fetch(m.file.url);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await unlockBytes(code, new Uint8Array(await res.arrayBuffer()));
+    await set(fileKey(m.id), new Blob([data], { type: m.file.mime }));
+  } catch {
+    m.file.missing = true;
+  }
+}
+
 interface RelayEvent {
   id: string;
   event: string;
   message?: string;
+  attachment?: { url: string };
+}
+
+/** Unlock a relay event into a message (and download its file, if any). */
+async function fromEvent(code: string, e: RelayEvent): Promise<Msg | null> {
+  const m = await unlock(code, e.message ?? '');
+  if (m?.file && e.attachment?.url) {
+    m.file.url = e.attachment.url;
+    await fetchFile(code, m);
+  }
+  return m;
 }
 
 /** Fetch anything new from the relay (since the last message we have, or the last 12 hours). */
@@ -219,15 +346,39 @@ export async function poll(code: string, me: Me, viewing: boolean): Promise<Msg[
     .filter(Boolean)
     .map((l) => JSON.parse(l) as RelayEvent)
     .filter((e) => e.event === 'message');
-  const msgs = (await Promise.all(events.map((e) => unlock(code, e.message ?? '')))).filter((m): m is Msg => !!m);
+  const known = new Set((await getMessages(code)).map((m) => m.id));
+  const msgs: Msg[] = [];
+  for (const e of events) {
+    const m = await unlock(code, e.message ?? '');
+    if (!m) continue;
+    if (!known.has(m.id) && m.file && e.attachment?.url) {
+      m.file.url = e.attachment.url;
+      await fetchFile(code, m);
+    }
+    msgs.push(m);
+  }
   return store(code, msgs, events.at(-1)?.id, me, viewing);
 }
 
-/** Check every chat once (used when the app opens, to show a dot for new messages). Returns the unread total. */
-export async function pollAll(me: Me): Promise<number> {
+/** Check every chat once (when the app opens and every minute). Returns the unread total and new messages from others. */
+export async function pollAll(me: Me): Promise<{ unread: number; fresh: { room: Room; msg: Msg }[] }> {
   const rooms = await getRooms();
-  await Promise.allSettled(rooms.map((r) => poll(r.code, me, false)));
-  return (await getRooms()).reduce((n, r) => n + r.unread, 0);
+  const fresh: { room: Room; msg: Msg }[] = [];
+  await Promise.allSettled(
+    rooms.map(async (r) => {
+      for (const msg of await poll(r.code, me, false)) if (msg.from !== me.device && !quiet(msg)) fresh.push({ room: r, msg });
+    }),
+  );
+  return { unread: (await getRooms()).reduce((n, r) => n + r.unread, 0), fresh };
+}
+
+/** Everything the phone's background checker needs: chats to watch and tasks due soon. */
+export async function watchData(me: Me) {
+  const rooms = await getRooms();
+  const list = await Promise.all(rooms.map(async (r) => ({ code: r.code, label: r.label, lastId: r.lastId ?? '', topic: (await roomKeys(r.code)).topic })));
+  const tasks: { title: string; due: string }[] = [];
+  for (const r of rooms) for (const t of tasksOf(await getMessages(r.code), me)) if (!t.done && t.due) tasks.push({ title: t.title, due: t.due });
+  return { device: me.device, rooms: list, tasks };
 }
 
 /** Listen for new messages while a chat is on screen. Returns a function that stops listening. */
@@ -252,7 +403,7 @@ export function listen(code: string, me: Me, onNew: (m: Msg[]) => void, onState:
       try {
         const e = JSON.parse(ev.data) as RelayEvent;
         if (e.event !== 'message') return;
-        const m = await unlock(code, e.message ?? '');
+        const m = await fromEvent(code, e);
         const fresh = await store(code, m ? [m] : [], e.id, me, true);
         if (fresh.length) onNew(fresh);
       } catch {

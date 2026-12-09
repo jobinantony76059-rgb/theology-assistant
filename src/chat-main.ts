@@ -7,22 +7,25 @@ import { fillLogos } from './logo';
 
 fillLogos();
 
-// The code comes in the link after "#"; it is never sent to the website. Remove it from the address bar afterwards.
-const code = normCode(location.hash) ?? undefined;
-if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-
-chatView(document.getElementById('chat-root')!, {
-  defaultName: '',
-  openCode: code,
-  share: async (text) => {
-    try {
-      if (navigator.share) {
-        await navigator.share({ text });
-        return true;
-      }
-    } catch {
-      /* fall back to copying */
+const root = document.getElementById('chat-root')!;
+const share = async (text: string) => {
+  try {
+    if (navigator.share) {
+      await navigator.share({ text });
+      return true;
     }
-    return false;
-  },
-});
+  } catch {
+    /* fall back to copying */
+  }
+  return false;
+};
+
+// The code comes in the link after "#"; it is never sent to the website. Remove it from the address bar afterwards.
+function open() {
+  const code = normCode(location.hash) ?? undefined;
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  chatView(root, { defaultName: '', openCode: code, share });
+}
+open();
+// A second invite link opened in the same tab.
+addEventListener('hashchange', () => location.hash.includes('c=') && open());

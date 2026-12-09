@@ -11,6 +11,7 @@ import { renderSettings } from './settings-view';
 import { registerSW } from 'virtual:pwa-register';
 import { icons } from './icons';
 import { fillLogos } from './logo';
+import { askNotify, markSeen, notify, setWatch, startWork, stopWork } from './native';
 import { addPart } from './tools/pdf';
 import { initTools, openTools, closeTools, toolsOpen, onChatUnread, type SendOptions } from './tools/tools-view';
 import { searchBooks } from './tools/books';
@@ -424,6 +425,9 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 
   controller = new AbortController();
   setBusy(true);
+  // Keep writing even if he switches to another app (phone shows a quiet "Writing…" alert).
+  startWork();
+  askNotify();
 
   // Leave out failed answers AND the question that failed, so user/assistant turns always alternate.
   const clean: StoredMessage[] = [];
@@ -568,6 +572,12 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   } finally {
     controller = null;
     setBusy(false);
+    stopWork();
+  }
+  // Tell him the answer is ready if he has left the app.
+  if (document.hidden && answer.content && !answer.error) {
+    const q = (opts.display ?? text).split(/\n/)[0].replace(/^📷\s*/, '').slice(0, 60);
+    notify('Your answer is ready', `${q}: ${answer.content.replace(/[#*_>\[\]]/g, '').replace(/`/g, '').slice(0, 160)}`, 'ai', 7);
   }
 
   const split = splitFollowups(answer.content);
@@ -738,12 +748,28 @@ async function startApp() {
     closeDrawer();
     openTools('chat');
   });
+  let checking = false;
   const checkChats = async () => {
-    const { getMe, getRooms, pollAll } = await import('./chat/chat');
-    if (toolsOpen() || !(await getRooms()).length) return;
-    dot.hidden = (await pollAll(await getMe(`Br. ${STUDENT.name}`))) === 0;
+    const chat = await import('./chat/chat');
+    if (checking || (toolsOpen() && !document.hidden) || !(await chat.getRooms()).length) return;
+    checking = true;
+    try {
+      const me = await chat.getMe(`Br. ${STUDENT.name}`);
+      const { unread, fresh } = await chat.pollAll(me);
+      dot.hidden = unread === 0;
+      // Alert for new messages and tasks (the phone's background checker covers the time the app is closed).
+      for (const { room, msg } of fresh.slice(-3)) {
+        notify(room.label || msg.name, `${room.label && room.label !== msg.name ? msg.name + ': ' : ''}${chat.preview(msg)}`, 'chat', 1000);
+      }
+      const rooms = await chat.getRooms();
+      for (const r of rooms) if (r.lastId) markSeen(r.code, r.lastId);
+      setWatch(await chat.watchData(me), rooms.length > 0);
+    } finally {
+      checking = false;
+    }
   };
-  setTimeout(checkChats, 2500);
+  setTimeout(() => checkChats().catch(() => {}), 2500);
+  setInterval(() => checkChats().catch(() => {}), 60_000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkChats().catch(() => {}));
 }
 

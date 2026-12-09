@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TheoNativePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Mark the app's own pages as "cross-origin isolated". This lets the offline brain use

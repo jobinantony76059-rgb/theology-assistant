@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small white alert icon: a speech bubble with a cross. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2C6.48,2 2,6.03 2,11c0,2.4 1.05,4.58 2.75,6.2L4,22l4.6,-2.1C9.65,20.29 10.8,20.5 12,20.5c5.52,0 10,-4.03 10,-9S17.52,2 12,2zM13,6v3h3v2h-3v5h-2v-5H8V9h3V6h2z"/>
+</vector>
