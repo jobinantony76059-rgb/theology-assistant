@@ -6,7 +6,7 @@ export interface ProviderSettings {
   url?: string;
 }
 
-export type OfflineModelKey = 'light' | 'balanced' | 'best' | 'small' | 'standard' | 'tiny';
+export type OfflineModelKey = 'light' | 'balanced' | 'best' | 'pro' | 'small' | 'standard' | 'tiny';
 
 export interface Settings {
   /** Order of the online (cloud) services. */

@@ -49,23 +49,26 @@ export const systemPrompt = () =>
   'Never invent quotes or citations. If you are unsure of something, say so briefly in the sentence. ' +
   'Be accurate, clear, and respectful.';
 
-// Extra style guidance (from the skill's answer rules).
+// Answer rules chosen by the app's creator (sources first, strict length, plain paragraphs).
 export const STYLE_NOTES =
-  'Present the Catholic position first when asked about Catholic doctrine, then fairly summarize ' +
-  'other traditions (Protestant, Eastern Orthodox, philosophical) when relevant, naming the tradition. ' +
-  'Keep language simple unless asked for academic depth. Never refuse a theology or philosophy question, ' +
-  'and never reply with only "I don\'t know". Use Markdown for headings and lists when helpful. ' +
-  'When the question includes library passages labelled [L1], [L2], etc., and you use one, put its label ' +
-  'in the sentence that uses it, for example "Aquinas argues from motion [L1]." Never make up a label.';
+  'SOURCES: When library passages [L1], [L2]..., search results or the user\'s own files are provided, answer from them first ' +
+  'and refer to them: put the label in the sentence that uses it, for example "Aquinas argues from motion [L1]." Never make up a label. ' +
+  'You may add your own general knowledge too. If the provided material does not cover the question, say "My sources do not cover this." ' +
+  'and then still give a helpful answer, starting that part with "General knowledge:". Never give no answer. ' +
+  'Never invent Bible verses, quotes, citations or doctrines; if unsure, say so. ' +
+  'Be respectful and neutral across traditions: present the Catholic position first when asked about Catholic doctrine, and when ' +
+  'traditions disagree (Catholic, Orthodox, Protestant, philosophical), name the main views briefly. ' +
+  'FORMAT: plain paragraphs. No headings, bullet points or numbered lists unless the user asks for them (then use Markdown). ' +
+  'No introductions, no conclusions, no extra sections. Keep language simple unless asked for academic depth.';
 
 // Extra guidance that makes answers feel like a seminary tutor, not a general chatbot.
 export const THEOLOGY_NOTES =
-  'Answer like a knowledgeable, warm seminary tutor whose answers rest on the Magisterium. Start with a direct answer in one or two sentences, ' +
-  'then explain with short sections or lists. Ground answers in Scripture (book chapter:verse), the Catechism ' +
+  'Answer like a knowledgeable, warm seminary tutor whose answers rest on the Magisterium. Start with the direct answer. ' +
+  'Ground answers in Scripture (book chapter:verse), the Catechism ' +
   'of the Catholic Church (CCC paragraph numbers), councils and Church documents, the Church Fathers and Doctors ' +
   '(especially Augustine and Aquinas), but only give a reference when you are sure of it. Where it matters, say ' +
   'whether something is defined dogma, settled Church teaching, or a theological opinion. Explain technical terms ' +
-  'briefly. End longer answers with one line suggesting a primary source to read next. ' +
+  'briefly. ' +
   'Include the Eastern Christian traditions where relevant (the Syriac Fathers such as St. Ephrem and Aphrahat, the Greek ' +
   'Fathers, and the Syro-Malabar Church of the CMI congregation). When asked about other religions (Islam, Hinduism, ' +
   'Buddhism, Judaism, Taoism, Confucianism and others) or other philosophies, explain them accurately, fairly and ' +
@@ -86,24 +89,70 @@ const offlineBase = () =>
   `You are Theo AI, the Catholic theology study assistant of ${STUDENT.name}, a seminarian. ` +
   'Be faithful to Catholic teaching. The current Pope is Leo XIV. Never put Bible verses or sayings in quotation marks ' +
   '(you may misremember them): explain the idea in your own words and name only the book, for example "(see Acts 2)". ' +
-  `Use simple, clear English and Markdown (headings, bullet points). Only when the user asks who you are, say you are Theo AI, ${STUDENT.his} theology study assistant. `;
+  `Use simple, clear English in plain paragraphs (no headings or bullet points unless asked). Only when the user asks who you are, say you are Theo AI, ${STUDENT.his} theology study assistant. `;
 
-/** Words that mean the user wants a long piece of writing (an assignment, essay, notes…). */
-const LONG_WORDS =
-  /\b(assignments?|essays?|papers?|notes|report|seminar|homily|homilies|sermon|reflection|speech|talk|article|letter|thesis|dissertation|explain (in )?detail|in detail|detailed|elaborate|write|draft|compose|prepare|summar(y|ize|ise)|outline|project|presentation|\d{3,4}\s*words?)\b/i;
+// ---------------- Length rules (strict: they override everything else) ----------------
+export interface LengthRule {
+  /** Most words allowed (0 = long piece, no limit). */
+  max: number;
+  /** The sentence added to the AI's instructions. */
+  note: string;
+}
 
-/** True when the question asks for a long piece of writing. */
-export const wantsLong = (text: string) => LONG_WORDS.test(text);
+/**
+ * Reads the length the user asked for. A word count ("in 100 words") wins; then short / medium / detailed or essay;
+ * otherwise at most 120 words. Tool requests (homily, assignment writer, PDF tools) are long pieces.
+ */
+export function lengthRule(question: string, tool = false): LengthRule {
+  const n = question.match(/\b(\d{2,4})\s*-?\s*words?\b/i);
+  if (n) {
+    const max = Math.min(Number(n[1]), 3000);
+    const min = Math.round(max * 0.9);
+    return { max, note: `LENGTH (strict, overrides everything else): write between ${min} and ${max} words. Never more than ${max} words. No intro, no conclusion, no extra sections.` };
+  }
+  if (tool || /\b(detailed|in detail|essays?|elaborate|long answer|assignments?|thesis|dissertation)\b/i.test(question))
+    return { max: 0, note: 'LENGTH: the user wants a long, complete piece. Use headings only if they help.' };
+  if (/\b(short|brief|briefly|in short|quick|one line|in a sentence)\b/i.test(question))
+    return { max: 50, note: 'LENGTH (strict, overrides everything else): 2 or 3 sentences, at most 50 words.' };
+  if (/\bmedium\b/i.test(question))
+    return { max: 150, note: 'LENGTH (strict, overrides everything else): at most 150 words.' };
+  return { max: 120, note: 'LENGTH (strict, overrides everything else): at most 120 words, in one or two plain paragraphs.' };
+}
 
-/** Instruction for the offline brain. Normal questions get about 300-400 words; assignments get a full piece. */
-export function offlineSystem(long: boolean): string {
+/** Counts words the way a reader would (labels like [L1] and Markdown marks are not words). */
+export const countWords = (t: string) =>
+  t.replace(/\[L\d{1,2}\]/g, '').replace(/[#*_>`|-]+/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/** Cuts an answer back to the last full sentence that fits (the AI is told the limit; this makes sure). */
+export function trimToWords(text: string, max: number): string {
+  if (!max || countWords(text) <= max) return text;
+  const parts = text.match(/[^.!?\n]+[.!?]+["')\]]*(\s*\[L\d{1,2}\])*\s*|[^.!?\n]+$|\n+/g) ?? [text];
+  let out = '';
+  for (const p of parts) {
+    if (countWords(out + p) > max) break;
+    out += p;
+  }
+  if (countWords(out) < max * 0.5) {
+    // One very long sentence: cut by words instead.
+    const words = text.split(/(\s+)/);
+    out = '';
+    for (const w of words) {
+      if (countWords(out + w) > max) break;
+      out += w;
+    }
+    out = out.trimEnd().replace(/[,;:]$/, '') + '…';
+  }
+  return out.trimEnd();
+}
+
+/** Instruction for the offline brain. */
+export function offlineSystem(rule: LengthRule): string {
   return (
     offlineBase() +
-    (long
-      ? 'Write a complete, well-organised piece of 700 to 900 words: a title, a short introduction, ' +
-        'three or four sections with headings, and a conclusion. Explain each point fully with examples.'
-      : 'Give a full, helpful answer of about 350 to 450 words: start with a direct answer, then explain ' +
-        'the main points in three or four paragraphs or bullet points, and end with a one-line summary.')
+    (rule.max
+      ? `Answer directly in plain paragraphs. At most ${rule.max} words.`
+      : 'Write a complete, well-organised piece of 700 to 900 words: a title, a short introduction, ' +
+        'three or four sections with headings, and a conclusion. Explain each point fully with examples.')
   );
 }
 

@@ -1,10 +1,11 @@
 import { bump, checkUpdate, client, cloudOn, getAccount, isRecoveryLink, markAnnouncementsSeen, signOut, sync, unseenAnnouncements, withShared, type Account } from './cloud';
 import { showAccount } from './account-view';
+import { enterAccount } from './vault';
 import type { ChatMessage } from './providers/types';
 import './style.css';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { OWNER_MATCH, STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, wantsLong, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
+import { OWNER_MATCH, STUDENT, PASSCODE_HASH, systemPrompt, STYLE_NOTES, THEOLOGY_NOTES, offlineSystem, lengthRule, trimToWords, FOLLOWUP_NOTE, HISTORY_TURNS, currentFacts } from './config';
 import { ask, type Mode } from './providers';
 import { hasAnyKey, hasBrain, isAndroidApp, isApp, isDesktopApp, loadSettings, saveSettings } from './settings';
 import { Chat, LibraryRef, StoredMessage, loadChats, newChat, saveChats } from './storage';
@@ -89,7 +90,9 @@ $('lock-form').addEventListener('submit', async (e) => {
 
 export async function lockApp() {
   if (cloudOn()) {
-    if (!confirm('Sign out of your account on this device? Your chats and files stay here.')) return;
+    if (!confirm('Sign out? Your chats, private chats and files are locked away on this device and come back when you sign in again. The next person starts empty.')) return;
+    // The phone's background checker must stop watching this person's private chats.
+    await setWatch({ device: '', rooms: [], tasks: [], feasts: [] }, false).catch(() => null);
     await signOut();
   }
   localStorage.removeItem(UNLOCK_KEY);
@@ -578,7 +581,8 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   // The offline brain gets a very short request (phones read long requests slowly):
   // the previous exchange in brief, the question, and at most one short passage.
   // Tools (homily, summary…) and questions that ask for an assignment or essay get a long answer.
-  const long = !!opts.compact || wantsLong(text);
+  const rule = lengthRule(opts.display ?? text, !!opts.compact || !!opts.passages?.length);
+  const long = !rule.max;
   const offlineMessages: { role: 'user' | 'assistant'; content: string }[] = [];
   const prevA = recent.at(-2);
   const prevU = recent.at(-3);
@@ -616,10 +620,10 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
 
   try {
     const result = await ask({
-      system: `${systemPrompt()}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}`,
+      system: `${systemPrompt()}\n\n${STYLE_NOTES}\n\n${THEOLOGY_NOTES}\n\n${currentFacts()}\n\n${FOLLOWUP_NOTE}\n\n${rule.note}`,
       messages: history,
       compactMessages: compact,
-      offlineSystem: offlineSystem(long),
+      offlineSystem: offlineSystem(rule),
       offlineLong: long,
       offlineMessages,
       signal: controller.signal,
@@ -677,7 +681,8 @@ async function send(text: string, opts: SendOptions = { searchText: text }) {
   }
 
   const split = splitFollowups(answer.content);
-  answer.content = split.text;
+  // Length rules are strict: if the AI wrote too much, cut back to the last full sentence that fits.
+  answer.content = answer.error ? split.text : trimToWords(split.text, rule.max);
   if (split.followups.length && !answer.error) answer.followups = split.followups;
   if (answer.library) {
     const used = new Set([...answer.content.matchAll(/\[L(\d{1,2})\]/g)].map((m) => Number(m[1])));
@@ -898,9 +903,10 @@ fillLogos();
 if (cloudOn()) {
   applyAccount(getAccount());
   if (isRecoveryLink()) client().then(() => showAccount($('lock'), startApp, 'recovery'));
-  else if (getAccount()) startApp();
+  else if (getAccount()) enterAccount(getAccount()!.id).then((moved) => (moved ? location.reload() : startApp()));
   else
-    showAccount($('lock'), () => {
+    showAccount($('lock'), async () => {
+      if (await enterAccount(getAccount()!.id)) return location.reload();
       applyAccount(getAccount());
       startApp();
     });

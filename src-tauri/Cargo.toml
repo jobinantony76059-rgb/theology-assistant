@@ -1,7 +1,7 @@
 [package]
 name = "theology-assistant"
 version = "1.0.0"
-description = "Theology Assistant for Windows"
+description = "Theo AI"
 edition = "2021"
 
 [build-dependencies]

@@ -42,6 +42,13 @@ export const OFFLINE_MODELS: Record<OfflineModelKey, OfflineModel> = {
     url: 'https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_K_M.gguf',
     sampling: { temperature: 0.3, top_k: 50, top_p: 0.9, min_p: 0.15, penalty_repeat: 1.08, penalty_present: 0.4 },
   },
+  pro: {
+    label: 'Smartest (laptop or strong phone)',
+    detail: 'LFM 3 · 1.7B · newest, most accurate offline answers',
+    bytes: 1_049_615_680,
+    url: 'https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-QAD-Q4_0.gguf',
+    sampling: { temperature: 0.3, top_k: 50, top_p: 0.9, min_p: 0.15, penalty_repeat: 1.05, penalty_present: 0.4 },
+  },
   small: {
     label: 'Small (older)',
     detail: 'Qwen 2.5 · 0.5B',

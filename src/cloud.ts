@@ -7,6 +7,7 @@ import { SUPABASE_KEY, SUPABASE_URL, WEB_URL } from './config';
 
 /** Email links must open the website (the phone and laptop apps have no web address of their own). */
 const back = (page = '') => (location.hostname.endsWith('github.io') ? location.origin + location.pathname : WEB_URL + page);
+import { leaveAccount } from './vault';
 import type { Settings } from './settings';
 import type { CloudId } from './providers/types';
 
@@ -125,6 +126,7 @@ export async function setNewPassword(password: string) {
 
 /** Sign out of the account on this device. Chats, files and settings on the device are kept. */
 export async function signOut() {
+  await leaveAccount();
   try {
     await (await client()).auth.signOut();
   } catch {
