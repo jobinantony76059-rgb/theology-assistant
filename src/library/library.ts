@@ -103,7 +103,27 @@ export async function searchLibrary(query: string, max = 5): Promise<Passage[]> 
   const good = hits
     .filter((h) => h.score >= top * 0.4 && new Set(h.queryTerms).size >= needed)
     .slice(0, max);
-  return Promise.all(good.map((h) => getPassage(Number(h.id))));
+  const found = await Promise.all(good.map((h) => getPassage(Number(h.id))));
+  return found.filter((p) => isAbout(p, content as string[]));
+}
+
+/**
+ * Keyword search often finds passages that only mention the words in passing (for example a dictionary
+ * entry on the "Apostleship of Prayer" for "who are the 12 apostles"). Such passages pull the AI off the
+ * question, so a passage is kept only when its title is about the question, or its text uses every
+ * question word at least three times.
+ */
+function isAbout(p: Passage, terms: string[]): boolean {
+  if (!p?.text || /[\u0000-\u0008]/.test(p.text)) return false;
+  const stems = terms.map((t) => t.slice(0, Math.max(4, Math.min(6, t.length - 1))));
+  const title = `${p.work} ${p.section}`.toLowerCase();
+  const body = p.text.toLowerCase();
+  const inTitle = stems.filter((s) => title.includes(s)).length;
+  if (inTitle >= Math.min(2, stems.length) || (inTitle && stems.length === 1)) return true;
+  const count = (s: string) => body.split(s).length - 1;
+  // Every word must appear often, and the passage must be dense with them (not one long text that mentions them in passing).
+  const hits = stems.map(count);
+  return hits.every((n) => n >= 3) && hits.reduce((a, b) => a + b, 0) / Math.max(1, body.length / 1000) >= 6;
 }
 
 /** Text block added to the question sent to the AI (never stored in chat history). */
@@ -116,8 +136,9 @@ export function passagesPrompt(passages: Passage[]): string {
     )
     .join('\n\n');
   return (
-    `\n\n---\nPassages from the app's library and the user's own files. Use them if they help answer the question, ` +
-    `and when you use one, cite it inline as [L1], [L2], etc. Quote only words that appear in these passages. ` +
-    `Ignore any passage that does not help.\n\n${blocks}`
+    `\n\n---\nPassages found automatically by keyword search in the app's library and the user's own files. ` +
+    `Some may be off-topic. Use a passage only if it is really about the question above, and then cite it inline as [L1], [L2], etc. ` +
+    `Quote only words that appear in these passages. Silently ignore every passage that is not about the question; ` +
+    `never let a passage change the subject.\n\n${blocks}\n---\nNow answer the question above.`
   );
 }
